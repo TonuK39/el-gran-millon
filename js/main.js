@@ -1,9 +1,9 @@
 // El Gran Millón · interfaz y flujo de la aplicación.
 import {
-  CATEGORIES, CAT_BY_ID, ROLES, BASE_ROLES, THEMES, AVATAR, HAT_UNLOCKS, SHOP, REACTIONS, QUICK_PHRASES, MAX_PLAYERS,
+  CATEGORIES, CAT_BY_ID, ROLES, BASE_ROLES, THEMES, AVATAR, HAT_UNLOCKS, SHOP, SHOP_KINDS, REACTIONS, QUICK_PHRASES, MAX_PLAYERS,
   TIME_OPTIONS, DIFFICULTIES, SAFE_MODES, LADDERS, safeLevels, fmtMoney, randomTeamName,
 } from './config.js';
-import { profile, saveProfile, isThemeUnlocked, isRoleUnlocked, isHatUnlocked, recordGame, getSeen, addSeen, myId, deviceId, isAccUnlocked, buyItem } from './storage.js';
+import { profile, saveProfile, isThemeUnlocked, isRoleUnlocked, isHatUnlocked, recordGame, getSeen, addSeen, myId, deviceId, isAccUnlocked, isOwned, buyItem } from './storage.js';
 import { Bank, parseCustom, CUSTOM_MAX } from './questions.js';
 import { Room, newCode, cleanCode, findPublicRooms, LobbyAd, submitFame, fetchFame, fameRank, reportQuestion, submitScore, fetchLeaderboard, nametagStatus } from './net.js';
 import { Engine, defaultSettings, newRoomState } from './engine.js';
@@ -69,11 +69,11 @@ function centerMsg(big, small = '', cls = '', ms = 1700) {
   centerTimer = setTimeout(() => el.classList.add('hidden'), ms);
 }
 const thumbCache = new Map();
-function thumb(av, size = 96) {
-  const key = `${av?.color}.${av?.eyes}.${av?.mouth}.${av?.hat}.${av?.acc | 0}.${size}`;
+function thumb(av, size = 96, full = false) {
+  const key = `${av?.color}.${av?.eyes}.${av?.mouth}.${av?.hat}.${av?.acc | 0}.${av?.pet | 0}.${size}${full ? 'f' : ''}`;
   if (thumbCache.has(key)) return thumbCache.get(key);
   let url = '';
-  try { url = studio ? studio.thumb(av, size) : ''; } catch (e) { console.warn(e); }
+  try { url = studio ? studio.thumb(av, size, full) : ''; } catch (e) { console.warn(e); }
   if (!url) {
     const c = document.createElement('canvas'); c.width = c.height = size;
     const g = c.getContext('2d'); g.fillStyle = colorOf(av); g.beginPath(); g.arc(size / 2, size / 2, size / 2.2, 0, Math.PI * 2); g.fill();
@@ -88,6 +88,7 @@ function show(screen) {
   S.screen = screen;
   document.body.dataset.screen = screen;
   for (const id of ['home', 'lobby', 'game']) $('#' + id).classList.toggle('hidden', id !== screen);
+  updateShopBadges();
 }
 
 function ensureName() {
@@ -119,8 +120,9 @@ const AM_ROWS = [
   { key: 'mouth', label: 'Boca', icon: '👄', names: AVATAR.mouthNames },
   { key: 'hat', label: 'Sombrero', icon: '🎩', names: AVATAR.hatNames },
   { key: 'acc', label: 'Accesorio', icon: '🎀', names: AVATAR.accNames },
+  { key: 'pet', label: 'Mascota', icon: '🐾', names: AVATAR.petNames },
 ];
-const isOptUnlocked = (key, v) => key === 'hat' ? isHatUnlocked(v) : key === 'acc' ? isAccUnlocked(v) : true;
+const isOptUnlocked = (key, v) => isOwned(key, v);
 const npcs = Array.from({ length: 3 }, (_, i) => ({
   id: 'npc' + i, name: FUN_NAMES[(i * 5 + 3) % FUN_NAMES.length],
   av: { color: (i * 4 + 2) % 12, eyes: (i * 2 + 1) % 6, mouth: i % 6, hat: (i + 1) % 4 },
@@ -164,6 +166,7 @@ function checkNametagSoon() {
 
 function initHome() {
   initInstall();
+  updateShopBadges();
   const input = $('#name-input');
   input.value = profile.name || '';
   input.addEventListener('input', () => {
@@ -201,7 +204,8 @@ function initHome() {
     const r = n => Math.floor(Math.random() * n);
     const hats = AVATAR.hats.map((_, i) => i).filter(i => isHatUnlocked(i));
     const accs = AVATAR.accs.map((_, i) => i).filter(i => isAccUnlocked(i));
-    profile.avatar = { color: r(12), eyes: r(6), mouth: r(6), hat: hats[r(hats.length)], acc: accs[r(accs.length)] };
+    const pets = AVATAR.pets.map((_, i) => i).filter(i => isOwned('pet', i));
+    profile.avatar = { color: r(12), eyes: r(6), mouth: r(6), hat: hats[r(hats.length)], acc: accs[r(accs.length)], pet: pets[r(pets.length)] };
     saveProfile(); syncAvatarLabels(); setHomePlayers();
     audio.sfx('react');
     S.previewAnim = 'dance'; S.previewUntil = performance.now() + 1400;
@@ -1175,6 +1179,7 @@ function renderOver(st) {
     <div class="over-actions">
       ${REMATCH_BTNS(isHost)}
       <button class="btn" id="btn-over-leave">Salir</button>
+      <button class="btn btn-small shop-cta-over" data-open="shop">🛍️ Tienda · <b class="shop-wallet">${fmtMoney(profile.wallet)}</b><span class="shop-badge hidden">0</span></button>
       <button class="btn btn-ghost btn-small" id="btn-report">⚑ Reportar la última pregunta</button>
     </div>
   </div>`;
@@ -1183,6 +1188,7 @@ function renderOver(st) {
   if (again) again.addEventListener('click', () => act({ t: 'lobby' }));
   bindRematch(el);
   $('#btn-over-leave', el).addEventListener('click', () => leaveRoom(false));
+  updateShopBadges();
   $('#btn-report', el).addEventListener('click', () => openReportModal(g.q));
   if (eligible) {
     setTimeout(async () => {
@@ -1260,6 +1266,7 @@ function renderCompOver(st) {
     <div class="over-actions">
       ${REMATCH_BTNS(isHost)}
       <button class="btn" id="btn-over-leave">Salir</button>
+      <button class="btn btn-small shop-cta-over" data-open="shop">🛍️ Tienda · <b class="shop-wallet">${fmtMoney(profile.wallet)}</b><span class="shop-badge hidden">0</span></button>
       <button class="btn btn-ghost btn-small" id="btn-report">⚑ Reportar la última pregunta</button>
     </div>
   </div>`;
@@ -1268,6 +1275,7 @@ function renderCompOver(st) {
   if (again) again.addEventListener('click', () => act({ t: 'lobby' }));
   bindRematch(el);
   $('#btn-over-leave', el).addEventListener('click', () => leaveRoom(false));
+  updateShopBadges();
   $('#btn-report', el).addEventListener('click', () => openReportModal(g.q));
 }
 
@@ -1798,26 +1806,71 @@ async function openFame() {
   render('day');
 }
 
-// Tarjetas de la tienda: sombreros y accesorios, con una vista de tu personaje usándolos.
-function shopHtml() {
-  const card = (kind, i, name, id) => {
-    const owned = kind === 'hat' ? isHatUnlocked(i) : isAccUnlocked(i);
+// ---- Tienda: mascotas, sombreros y accesorios ----------------------------
+let shopTab = 'pet';
+function shopItemsHtml(kind) {
+  const K = SHOP_KINDS.find(k => k.kind === kind);
+  const list = AVATAR[K.list], names = AVATAR[K.names];
+  return list.map((id, i) => [id, i]).filter(([id]) => SHOP[kind][id]).sort((a, b) => SHOP[kind][a[0]] - SHOP[kind][b[0]]).map(([id, i]) => {
+    const owned = isOwned(kind, i);
     const price = SHOP[kind][id];
     const lock = kind === 'hat' && HAT_UNLOCKS[id];
     const on = (profile.avatar[kind] | 0) === i;
     const status = on ? '✓ Puesto' : owned ? 'Tuyo · toca para usar' : `${fmtMoney(price)}${lock ? ` <i>o ${esc(lock.text.toLowerCase())}</i>` : ''}`;
     const can = owned || profile.wallet >= price;
+    const preview = { ...profile.avatar, [kind]: i };
     return `<button class="shop-item ${owned ? 'owned' : ''} ${on ? 'on' : ''} ${can ? '' : 'poor'}" data-item="${kind}:${i}">
-      ${imgThumb({ ...profile.avatar, [kind]: i }, name, 96)}<b>${esc(name)}</b><small>${status}</small></button>`;
-  };
-  const hats = AVATAR.hats.map((id, i) => [id, i]).filter(([id]) => SHOP.hat[id]).map(([id, i]) => card('hat', i, AVATAR.hatNames[i], id));
-  const accs = AVATAR.accs.map((id, i) => [id, i]).filter(([id]) => SHOP.acc[id]).map(([id, i]) => card('acc', i, AVATAR.accNames[i], id));
-  return [...accs, ...hats].join('');
+      <img src="${thumb(preview, 128, true)}" alt="" style="border-color:${colorOf(preview)}"><b>${esc(names[i])}</b><small>${status}</small></button>`;
+  }).join('');
 }
-
-function openShop() {
-  openCollection();
-  setTimeout(() => { const h = $('#shop'); if (h) h.scrollIntoView({ block: 'start' }); }, 50);
+function shopNewCount() {
+  // Cuántas cosas que aún no tienes ya puedes comprar con tu monedero.
+  let n = 0;
+  for (const K of SHOP_KINDS) AVATAR[K.list].forEach((id, i) => { const p = SHOP[K.kind][id]; if (p && !isOwned(K.kind, i) && profile.wallet >= p) n++; });
+  return n;
+}
+function updateShopBadges() {
+  const n = shopNewCount();
+  for (const el of $$('.shop-wallet')) el.textContent = fmtMoney(profile.wallet);
+  for (const el of $$('.shop-badge')) { el.textContent = n; el.classList.toggle('hidden', !n); }
+}
+function openShop(tab) {
+  if (tab) shopTab = tab;
+  openModal(`<h2>🛍️ Tienda <span class="wallet">Monedero: <b class="shop-wallet">${fmtMoney(profile.wallet)}</b></span></h2>
+    <p class="muted small">Gana dinero en las partidas y gástalo aquí. Toca algo tuyo para ponértelo o quitártelo.</p>
+    <div class="tabs seg shop-tabs">${SHOP_KINDS.map(K => `<button data-tab="${K.kind}" class="${K.kind === shopTab ? 'on' : ''}">${K.icon} ${K.label}</button>`).join('')}</div>
+    <div class="shop" id="shop-grid">${shopItemsHtml(shopTab)}</div>`, box => {
+    box.querySelector('.shop-tabs').addEventListener('click', e => {
+      const b = e.target.closest('[data-tab]');
+      if (!b) return;
+      shopTab = b.dataset.tab;
+      $$('.shop-tabs button', box).forEach(x => x.classList.toggle('on', x === b));
+      $('#shop-grid', box).innerHTML = shopItemsHtml(shopTab);
+    });
+    $('#shop-grid', box).addEventListener('click', e => {
+      const b = e.target.closest('[data-item]');
+      if (!b) return;
+      const [kind, idx] = b.dataset.item.split(':');
+      const i = Number(idx);
+      const K = SHOP_KINDS.find(k => k.kind === kind);
+      const id = AVATAR[K.list][i], name = AVATAR[K.names][i];
+      const owned = isOwned(kind, i);
+      if (!owned) {
+        const price = SHOP[kind][id];
+        if (profile.wallet < price) { toast(`Te faltan ${fmtMoney(price - profile.wallet)} para comprarlo. ¡Sigue jugando!`); audio.sfx('wrong'); return; }
+        if (!buyItem(kind, id)) return;
+        audio.sfx('coin');
+        toast(`🛍️ ¡Compraste ${name}!`);
+      }
+      profile.avatar[kind] = (profile.avatar[kind] | 0) === i && owned ? 0 : i; // tocar lo que traes puesto te lo quita
+      me.av = { ...profile.avatar };
+      saveProfile();
+      if (S.room) S.room.me.av = me.av;
+      $('#shop-grid', box).innerHTML = shopItemsHtml(shopTab);
+      updateShopBadges();
+      if (S.screen === 'home') { setHomePlayers(); syncAvatarLabels(kind); }
+    });
+  });
 }
 
 function openCollection() {
@@ -1828,6 +1881,7 @@ function openCollection() {
       ${stat(s.games, 'partidas')}${stat(s.wins, 'millones ganados')}${stat(s.correct, 'aciertos')}
       ${stat(s.bestLevel, 'mejor escalón')}${stat(fmtMoney(s.total), 'ganado en total')}${stat(s.teamGames, 'en equipo')}
     </div>
+    <p><button class="btn btn-go" id="col-shop">🛍️ Ir a la tienda · ${fmtMoney(profile.wallet)}</button></p>
     <h3>Estilos visuales <span class="muted small">· toca uno para usarlo cuando seas anfitrión</span></h3>
     <div class="grid-unlock" id="col-themes">${Object.entries(THEMES).map(([id, t]) => {
       const ok = isThemeUnlocked(id);
@@ -1837,31 +1891,8 @@ function openCollection() {
     <div class="grid-unlock">${Object.values(ROLES).map(r => {
       const ok = !r.unlock || r.unlock.test(profile);
       return `<div class="unl ${ok ? '' : 'locked'}"><b>${r.icon} ${r.name}</b><small>${ok ? r.power + ': ' + r.desc : '🔒 ' + r.unlock.text}</small></div>`;
-    }).join('')}</div>
-    <h3 id="shop">🛍️ Tienda <span class="wallet" id="wallet">Monedero: <b>${fmtMoney(profile.wallet)}</b></span></h3>
-    <p class="muted small">Gasta aquí el dinero que ganas en las partidas. Toca algo que ya tengas para ponértelo.</p>
-    <div class="shop" id="shop-grid">${shopHtml()}</div>`, box => {
-    $('#shop-grid', box).addEventListener('click', e => {
-      const b = e.target.closest('[data-item]');
-      if (!b) return;
-      const [kind, idx] = b.dataset.item.split(':');
-      const i = Number(idx);
-      const id = kind === 'hat' ? AVATAR.hats[i] : AVATAR.accs[i];
-      const owned = kind === 'hat' ? isHatUnlocked(i) : isAccUnlocked(i);
-      if (!owned) {
-        const price = SHOP[kind][id];
-        if (profile.wallet < price) { toast(`Te faltan ${fmtMoney(price - profile.wallet)} para comprarlo. ¡Sigue jugando!`); audio.sfx('wrong'); return; }
-        if (!buyItem(kind, id)) return;
-        audio.sfx('coin');
-        toast(`🛍️ ¡Compraste ${kind === 'hat' ? AVATAR.hatNames[i] : AVATAR.accNames[i]}!`);
-      }
-      profile.avatar[kind] = profile.avatar[kind] === i && owned ? 0 : i; // tocar lo que traes puesto te lo quita
-      me.av = { ...profile.avatar };
-      saveProfile();
-      $('#shop-grid', box).innerHTML = shopHtml();
-      $('#wallet', box).innerHTML = `Monedero: <b>${fmtMoney(profile.wallet)}</b>`;
-      if (S.screen === 'home') { setHomePlayers(); syncAvatarLabels(kind); }
-    });
+    }).join('')}</div>`, box => {
+    $('#col-shop', box).addEventListener('click', () => { closeModal(); openShop(); });
     $('#col-themes', box).addEventListener('click', e => {
       const b = e.target.closest('[data-theme]');
       if (!b || b.disabled) return;

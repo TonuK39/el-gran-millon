@@ -107,18 +107,26 @@ export const AVATAR = {
   mouths: ['sonrisa', 'abierta', 'neutra', 'lengua', 'dientes', 'o'],
   mouthNames: ['Sonrisa', 'Carcajada', 'Seria', 'Lengua', 'Dientes', 'Asombro'],
   // Agregar siempre al final: el índice se guarda en los perfiles.
-  hats: ['ninguno', 'fiesta', 'gorra', 'gorro', 'chistera', 'auriculares', 'mago', 'corona', 'vaquero', 'vikingo'],
-  hatNames: ['Sin sombrero', 'Fiesta', 'Gorra', 'Gorro', 'Chistera', 'Audífonos', 'Mago', 'Corona', 'Vaquero', 'Casco vikingo'],
-  accs: ['ninguno', 'mono', 'bufanda', 'collar'],
-  accNames: ['Sin accesorio', 'Moño', 'Bufanda', 'Cadena de oro'],
+  hats: ['ninguno', 'fiesta', 'gorra', 'gorro', 'chistera', 'auriculares', 'mago', 'corona', 'vaquero', 'vikingo', 'pirata', 'chef', 'flores', 'astronauta', 'aureola'],
+  hatNames: ['Sin sombrero', 'Fiesta', 'Gorra', 'Gorro', 'Chistera', 'Audífonos', 'Mago', 'Corona', 'Vaquero', 'Casco vikingo', 'Pirata', 'Gorro de chef', 'Corona de flores', 'Casco espacial', 'Aureola'],
+  accs: ['ninguno', 'mono', 'bufanda', 'collar', 'corbata', 'lei', 'capa'],
+  accNames: ['Sin accesorio', 'Moño', 'Bufanda', 'Cadena de oro', 'Corbata', 'Collar de flores', 'Capa de héroe'],
+  pets: ['ninguna', 'pollito', 'perro', 'gato', 'pulpo', 'robot', 'dragon'],
+  petNames: ['Sin mascota', 'Pollito', 'Perrito', 'Gatito', 'Pulpo', 'Robot', 'Dragón'],
 };
 
 // Tienda: se paga con el dinero ganado en las partidas (monedero del jugador).
 // Lo que no está aquí es gratis. Algunos sombreros también se ganan con logros (HAT_UNLOCKS).
 export const SHOP = {
-  hat: { gorro: 25000, auriculares: 50000, vaquero: 75000, chistera: 100000, vikingo: 150000, mago: 250000, corona: 1000000 },
-  acc: { mono: 20000, bufanda: 40000, collar: 300000 },
+  hat: { gorro: 25000, chef: 30000, flores: 35000, auriculares: 50000, pirata: 60000, vaquero: 75000, chistera: 100000, vikingo: 150000, astronauta: 200000, mago: 250000, aureola: 500000, corona: 1000000 },
+  acc: { corbata: 15000, mono: 20000, lei: 25000, bufanda: 40000, capa: 120000, collar: 300000 },
+  pet: { pollito: 45000, perro: 80000, gato: 80000, pulpo: 150000, robot: 250000, dragon: 750000 },
 };
+export const SHOP_KINDS = [
+  { kind: 'pet', label: 'Mascotas', icon: '🐾', list: 'pets', names: 'petNames' },
+  { kind: 'hat', label: 'Sombreros', icon: '🎩', list: 'hats', names: 'hatNames' },
+  { kind: 'acc', label: 'Accesorios', icon: '🎀', list: 'accs', names: 'accNames' },
+];
 
 export const HAT_UNLOCKS = {
   chistera: { text: 'Alcanza el primer seguro', test: p => p.stats.bestFrac >= 1 / 3 },

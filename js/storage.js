@@ -13,7 +13,7 @@ const rnd = n => Math.floor(Math.random() * n);
 function defaults() {
   return {
     name: '',
-    avatar: { color: rnd(AVATAR.colors.length), eyes: rnd(4), mouth: rnd(4), hat: rnd(3), acc: 0 },
+    avatar: { color: rnd(AVATAR.colors.length), eyes: rnd(4), mouth: rnd(4), hat: rnd(3), acc: 0, pet: 0 },
     wallet: 0,   // dinero para la tienda
     owned: [],   // cosas compradas: 'hat:gorro', 'acc:mono'…
     theme: 'gala',
@@ -30,7 +30,7 @@ export const profile = (() => {
     if (saved && typeof saved === 'object') {
       const p = {
         ...base, ...saved,
-        avatar: { ...base.avatar, acc: 0, ...(saved.avatar || {}) },
+        avatar: { ...base.avatar, acc: 0, pet: 0, ...(saved.avatar || {}) },
         settings: { ...base.settings, ...(saved.settings || {}) },
         stats: { ...base.stats, ...(saved.stats || {}) },
         owned: Array.isArray(saved.owned) ? saved.owned : [],
@@ -64,6 +64,15 @@ export function isAccUnlocked(idx, p = profile) {
   const id = AVATAR.accs[idx];
   if (!id) return false;
   return !SHOP.acc[id] || p.owned.includes('acc:' + id);
+}
+export function isPetUnlocked(idx, p = profile) {
+  const id = AVATAR.pets[idx];
+  if (!id) return false;
+  return !SHOP.pet[id] || p.owned.includes('pet:' + id);
+}
+// ¿Tienes este objeto (comprado, gratis o ganado con un logro)?
+export function isOwned(kind, idx, p = profile) {
+  return kind === 'hat' ? isHatUnlocked(idx, p) : kind === 'acc' ? isAccUnlocked(idx, p) : kind === 'pet' ? isPetUnlocked(idx, p) : true;
 }
 // Compra en la tienda. Devuelve true si se compró.
 export function buyItem(kind, id) {
