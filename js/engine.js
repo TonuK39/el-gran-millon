@@ -152,11 +152,13 @@ export class Engine {
     const s = this.state;
     if (!s) return;
     for (const p of s.players) {
-      const m = members.find(x => x.id === p.id);
+      const m = members.find(x => x.id === p.id && !x.spec);
       if (m) { p.name = m.name; p.av = m.av; p.online = true; } else p.online = false;
     }
+    // Espectadores: miran la partida y escuchan la voz, pero no cuentan como jugadores.
+    s.specs = members.filter(m => m.spec).slice(0, 20).map(m => ({ id: m.id, name: m.name }));
     for (const m of members) {
-      if (s.players.some(p => p.id === m.id)) continue;
+      if (m.spec || s.players.some(p => p.id === m.id)) continue;
       if (this.banned.has(m.id)) { this.send('kick', { id: m.id, reason: 'kick' }); continue; }
       if (s.players.filter(p => p.online).length >= MAX_PLAYERS) { this.send('kick', { id: m.id, reason: 'full' }); continue; }
       s.players.push({ id: m.id, name: m.name, av: m.av, role: null, online: true });

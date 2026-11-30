@@ -17,7 +17,7 @@ export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g
 const EVENTS = ['hello', 'state', 'custom', 'act', 'chat', 'react', 'kick', 'say', 'rtc'];
 
 export class Room {
-  constructor(code, me, { onMembers, onMessage, onStatus }) {
+  constructor(code, me, { onMembers, onMessage, onStatus, spec = false }) {
     this.code = code;
     this.me = me; // {id, name, av}
     this.joinedAt = Date.now();
@@ -27,7 +27,8 @@ export class Room {
     this.members = [];
     this.channel = null;
     this.closed = false;
-    this.meta = { voice: false, muted: false }; // estado del chat de voz, visible para todos por presencia
+    // Estado del chat de voz y si soy espectador (mira y escucha, no juega ni habla), visible por presencia.
+    this.meta = { voice: false, muted: false, spec: !!spec };
   }
 
   presencePayload() {
@@ -53,7 +54,7 @@ export class Room {
           const metas = st[key];
           if (!metas || !metas.length) continue;
           const m = metas[metas.length - 1];
-          if (m && m.id) list.push({ id: m.id, name: m.name, av: m.av, joinedAt: m.joinedAt || 0, voice: !!m.voice, muted: !!m.muted });
+          if (m && m.id) list.push({ id: m.id, name: m.name, av: m.av, joinedAt: m.joinedAt || 0, voice: !!m.voice, muted: !!m.muted, spec: !!m.spec });
         }
         list.sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
         this.members = list;

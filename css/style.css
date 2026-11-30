@@ -601,6 +601,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .ob-head .over-title { font-size: clamp(1.4rem, 4vw, 1.9rem); }
 .ob-head .over-prize { margin: 0; font-size: clamp(1.8rem, 6vw, 2.7rem); white-space: nowrap; }
 .over-box > .over-sub { margin: 6px 0; }
+body.spectating::after { content: '👀 Espectador'; position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 60; padding: 4px 12px; border-radius: 99px; background: rgba(0, 0, 0, 0.6); color: #fff; font-weight: 800; font-size: 0.85rem; pointer-events: none; }
 .awards { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 4px 0 8px; }
 .award { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 12px; background: var(--card-2); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); animation: zoom-in2 0.5s ease-out both; text-align: left; }
 .award.me { box-shadow: 0 0 0 2px var(--gold); }

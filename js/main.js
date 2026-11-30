@@ -191,7 +191,7 @@ function initHome() {
 
   $('#btn-play').addEventListener('click', () => {
     const code = $('#btn-play').dataset.code;
-    if (code) enterRoom(code, 'join'); else quickPlay();
+    if (code) enterRoom(code, 'join', { spec: $('#btn-play').dataset.spec === '1' }); else quickPlay();
   });
   $('#btn-create').addEventListener('click', () => enterRoom(newCode(), 'create', { pub: false }));
   $('#join-form').addEventListener('submit', e => {
@@ -241,17 +241,22 @@ function goHome() {
   }
   audio.setMusic('home');
   updateFraming();
-  const sala = cleanCode(new URLSearchParams(location.search).get('sala'));
+  const qs = new URLSearchParams(location.search);
+  const ver = cleanCode(qs.get('ver'));
+  const sala = ver.length === 5 ? ver : cleanCode(qs.get('sala'));
   const banner = $('#invite-banner');
   if (sala.length === 5) {
-    banner.textContent = `🎟️ Te invitaron a la sala ${sala}`;
+    const spec = ver.length === 5;
+    banner.textContent = spec ? `👀 Te invitaron a ver la sala ${sala} como espectador` : `🎟️ Te invitaron a la sala ${sala}`;
     banner.classList.remove('hidden');
-    $('#btn-play').textContent = 'Entrar a la sala';
+    $('#btn-play').textContent = spec ? '👀 Ver la partida' : 'Entrar a la sala';
     $('#btn-play').dataset.code = sala;
+    $('#btn-play').dataset.spec = spec ? '1' : '';
   } else {
     banner.classList.add('hidden');
     $('#btn-play').textContent = '¡Jugar!';
     delete $('#btn-play').dataset.code;
+    delete $('#btn-play').dataset.spec;
   }
 }
 
@@ -282,7 +287,10 @@ async function enterRoom(code, intent, opts = {}) {
   const room = new Room(code, me, {
     onMembers: list => onMembers(room, list),
     onMessage: (ev, p, from) => onMessage(room, ev, p, from),
+    spec: !!opts.spec,
   });
+  S.spec = !!opts.spec;
+  document.body.classList.toggle('spectating', S.spec);
   voice = new Voice({ meId: me.id, send: (ev, payload) => { if (S.room === room) room.send(ev, payload); }, onChange: renderVoice });
   S.voiceSet = new Set();
   Object.assign(S, {
@@ -313,8 +321,8 @@ async function enterRoom(code, intent, opts = {}) {
     }
   }
   hideLoader();
-  try { history.replaceState(null, '', `?sala=${code}`); } catch { /* ignore */ }
-  addSys(`Entraste a la sala ${code}. ¡Invita a tus amigos con el link!`);
+  try { history.replaceState(null, '', S.spec ? `?ver=${code}` : `?sala=${code}`); } catch { /* ignore */ }
+  addSys(S.spec ? `👀 Estás viendo la sala ${code} como espectador: puedes escuchar el chat de voz, pero no jugar ni hablar.` : `Entraste a la sala ${code}. ¡Invita a tus amigos con el link!`);
   return true;
 }
 
@@ -335,6 +343,8 @@ function waitForState(room, ms) {
 async function leaveRoom(silent = false) {
   const room = S.room;
   S.room = null;
+  S.spec = false;
+  document.body.classList.remove('spectating');
   if (voice && voice.on) { voice.leave(); duckMusic(false); }
   closeVoicePanel();
   if (S.engine) { S.engine.destroy(); S.engine = null; }
@@ -348,7 +358,7 @@ async function leaveRoom(silent = false) {
 }
 
 function membersWithMe(list) {
-  return list.some(m => m.id === me.id) ? list : [...list, { id: me.id, name: me.name, av: me.av, joinedAt: S.room ? S.room.joinedAt : Date.now() }];
+  return list.some(m => m.id === me.id) ? list : [...list, { id: me.id, name: me.name, av: me.av, joinedAt: S.room ? S.room.joinedAt : Date.now(), spec: !!S.spec }];
 }
 
 function becomeHost(st) {
@@ -442,16 +452,29 @@ function onMessage(room, ev, p, from) {
     }
     case 'kick':
       if (p.id === me.id) {
+        const code = room.code;
         leaveRoom(false);
-        toast(p.reason === 'full' ? 'La sala está llena (máximo 4 jugadores).' : 'El anfitrión te sacó de la sala.', 4500);
+        if (p.reason === 'full') offerSpectate(code);
+        else toast('El anfitrión te sacó de la sala.', 4500);
       }
       break;
     default: break;
   }
 }
 
+// Sala llena: ofrece entrar como espectador (mira la partida y escucha la voz sin hablar).
+function offerSpectate(code) {
+  openModal(`<h2>👀 La sala está llena</h2>
+    <p>Ya hay 4 jugadores en la sala <b>${esc(code)}</b>. Puedes entrar como <b>espectador</b>: ves la partida, lees el chat y escuchas el chat de voz, pero no juegas ni hablas.</p>
+    <div class="over-actions"><button class="btn btn-go" id="spec-go">👀 Entrar como espectador</button><button class="btn" id="spec-no">Ahora no</button></div>`, box => {
+    $('#spec-go', box).onclick = () => { closeModal(); enterRoom(code, 'join', { spec: true }); };
+    $('#spec-no', box).onclick = () => closeModal();
+  });
+}
+
 function act(a) {
   if (!S.room) return;
+  if (S.spec) { if (!['seen'].includes(a.t)) toast('👀 Estás de espectador: solo puedes mirar y escuchar.'); return; }
   if (S.engine) {
     const err = S.engine.act(me.id, a);
     if (err) toast(err, 4200);
@@ -563,7 +586,9 @@ function renderLobby(st) {
   const isHost = st.hostId === me.id;
   const online = st.players.filter(p => p.online);
   $('#room-code').textContent = S.room.code;
-  $('#lobby-count').textContent = `${online.length}/${MAX_PLAYERS}`;
+  const nSpec = (st.specs || []).length;
+  $('#lobby-count').textContent = `${online.length}/${MAX_PLAYERS}${nSpec ? ` · 👀 ${nSpec}` : ''}`;
+  $('#lobby-count').title = nSpec ? 'Espectadores: ' + st.specs.map(x => x.name).join(', ') : '';
   $('#room-vis').textContent = st.settings.pub ? '🌎 Pública' : '🔒 Privada';
   $('#host-note').textContent = isHost ? '👑 Tú eliges los ajustes' : 'El anfitrión elige los ajustes';
   const slots = [];
@@ -631,7 +656,7 @@ function renderSettings(st, isHost) {
   if (document.activeElement !== team) team.value = s.team;
   team.disabled = !isHost;
   const nCats = s.cats.length;
-  $('#f-cats-btn').textContent = nCats === CATEGORIES.length ? '🗂️ Todos (12)' : nCats ? `🗂️ ${nCats} de ${CATEGORIES.length}` : '⚠️ Ninguno';
+  $('#f-cats-btn').textContent = nCats === CATEGORIES.length ? `🗂️ Todos (${CATEGORIES.length})` : nCats ? `🗂️ ${nCats} de ${CATEGORIES.length}` : '⚠️ Ninguno';
   $('#f-custom').textContent = s.customCount ? `✏️ ${s.customCount} · ${{ off: 'sin usar', mix: 'mezcladas', only: 'solo propias' }[s.customMode]}` : (isHost ? '✏️ Escribir' : '✏️ Ninguna');
   $('#f-custom').disabled = !isHost;
   $('#f-themes').innerHTML = Object.entries(THEMES).map(([id, t]) => {
@@ -1253,13 +1278,14 @@ async function joinVoice() {
   audio.unlock();
   S.voiceJoining = true;
   renderVoice();
-  const r = await voice.join({ fake: FAKE_MIC });
+  const r = await voice.join({ fake: FAKE_MIC, listen: !!S.spec });
   S.voiceJoining = false;
   if (!S.room) { voice.leave(); return; }
   await S.room.setMeta({ voice: true, muted: r.listenOnly });
   duckMusic(true);
   audio.sfx('join');
-  if (r.listenOnly) toast(micErrorText(r.error), 7000);
+  if (S.spec) toast('🎧 Estás escuchando el chat de voz como espectador.', 4000);
+  else if (r.listenOnly) toast(micErrorText(r.error), 7000);
   else toast('🎙️ Estás en el chat de voz. Con audífonos se escucha mejor y sin eco.', 4000);
   renderVoice();
 }
@@ -1553,6 +1579,10 @@ function initGameUI() {
   $('#btn-copy').addEventListener('click', async () => {
     const url = inviteUrl(S.room.code);
     try { await navigator.clipboard.writeText(url); toast('🔗 Link copiado. ¡Compártelo con tus amigos!'); } catch { prompt('Copia este link:', url); }
+  });
+  $('#btn-copy-spec').addEventListener('click', async () => {
+    const url = inviteUrl(S.room.code).replace('?sala=', '?ver=');
+    try { await navigator.clipboard.writeText(url); toast('👀 Link de espectador copiado: quien lo abra mira y escucha, pero no juega ni habla.', 4500); } catch { prompt('Copia este link:', url); }
   });
   $('#lobby-list').addEventListener('click', e => {
     const b = e.target.closest('[data-kick]');
