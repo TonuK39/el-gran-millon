@@ -601,6 +601,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .ob-head .over-title { font-size: clamp(1.4rem, 4vw, 1.9rem); }
 .ob-head .over-prize { margin: 0; font-size: clamp(1.8rem, 6vw, 2.7rem); white-space: nowrap; }
 .over-box > .over-sub { margin: 6px 0; }
+.q-img { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.15; letter-spacing: 0.08em; text-align: center; margin: 0 0 4px; animation: zoom-in2 0.4s ease-out both; }
+.q-img svg { width: min(160px, 40vw); height: auto; }
 .wallet { float: right; font-size: 0.9rem; color: var(--gold); }
 .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .shop-item { display: grid; justify-items: center; gap: 2px; padding: 8px 6px; border-radius: 14px; background: var(--card-2); border: 2px solid transparent; color: inherit; font: inherit; cursor: pointer; text-align: center; }

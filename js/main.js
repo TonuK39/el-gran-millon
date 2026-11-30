@@ -656,6 +656,7 @@ function renderSettings(st, isHost) {
       <div class="field"><span class="f-label">Temas</span><button type="button" class="btn btn-small pick-btn" id="f-cats-btn"></button></div>
       <div class="field"><span class="f-label">Estilo</span><div class="theme-dots" id="f-themes"></div></div>
       <div class="field"><span class="f-label">Sala</span>${seg('pub', [['false', '🔒 Privada', 'Solo entra quien tenga el link'], ['true', '🌎 Pública', 'Cualquiera puede entrar con «¡Jugar!»']])}</div>
+      <div class="field"><span class="f-label">Con imagen</span>${seg('img', [['true', '🖼️ Sí', 'Mezcla preguntas de adivinar con emojis'], ['false', 'No', 'Solo preguntas de texto']])}</div>
       <div class="field"><span class="f-label">Preguntas propias</span><button type="button" class="btn btn-small pick-btn" id="f-custom"></button></div>`;
   }
   const s = st.settings;
@@ -697,7 +698,7 @@ function bindSettings(form) {
       const k = segBtn.closest('.seg').dataset.key;
       let v = segBtn.dataset.v;
       if (k === 'len' || k === 'time') v = Number(v);
-      if (k === 'pub') v = v === 'true';
+      if (k === 'pub' || k === 'img') v = v === 'true';
       act({ t: 'settings', patch: { [k]: v } });
       audio.sfx('click');
       return;
@@ -822,7 +823,7 @@ function renderGame(st, prev) {
   if (stage) {
     stage.setLadder(g.len, g.n, g.safe);
     if (qChanged || phaseChanged) {
-      const cat = g.q ? (CAT_BY_ID[g.q.cat] || { name: 'Personalizada', icon: '✏️' }) : null;
+      const cat = g.q ? (g.q.cat === 'img' ? { name: 'Adivina con emojis', icon: '🖼️' } : CAT_BY_ID[g.q.cat] || { name: 'Personalizada', icon: '✏️' }) : null;
       stage.setScreen({ top: `PREGUNTA ${Math.min(g.n + 1, g.len)} DE ${g.len}`, big: fmtMoney(g.ladder[shownLevel]), bottom: cat ? `${cat.name}` : '' });
     }
   }
@@ -976,9 +977,16 @@ function renderQuestion(st, qChanged) {
   const answersEl = $('#answers');
   if (!q) return;
   if (qChanged) {
-    const cat = CAT_BY_ID[q.cat] || { name: 'Pregunta personalizada', icon: '✏️' };
+    const cat = q.cat === 'img' ? { name: 'Adivina con emojis', icon: '🖼️' } : CAT_BY_ID[q.cat] || { name: 'Pregunta personalizada', icon: '✏️' };
     $('#q-meta').textContent = `${cat.icon} ${cat.name} · ${'★'.repeat(q.d)}${'☆'.repeat(5 - q.d)}`;
     $('#question').textContent = q.text;
+    // La imagen se toma del banco local (nunca del estado que manda otro jugador).
+    let qi = $('#q-img');
+    if (!qi) { qi = document.createElement('div'); qi.id = 'q-img'; qi.className = 'q-img'; qi.setAttribute('aria-hidden', 'true'); $('#question').before(qi); }
+    const im = q.cat === 'img' ? (bank.byId.get(q.id) || {}).img : null;
+    if (im && im.e) { qi.textContent = im.e; qi.classList.remove('hidden'); }
+    else if (im && im.svg) { qi.innerHTML = im.svg; qi.classList.remove('hidden'); }
+    else { qi.textContent = ''; qi.classList.add('hidden'); }
     answersEl.classList.remove('intro');
     void answersEl.offsetWidth;
     if (st.phase === 'intro') answersEl.classList.add('intro');

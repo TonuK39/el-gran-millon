@@ -16,7 +16,7 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 export function defaultSettings() {
   return {
     team: '', cats: CATEGORIES.map(c => c.id), len: 15, time: 30, diff: 'normal', safe: 'clasico',
-    theme: 'gala', pub: false, customMode: 'off', customCount: 0, mode: 'coop',
+    theme: 'gala', pub: false, customMode: 'off', customCount: 0, mode: 'coop', img: true,
   };
 }
 
@@ -229,6 +229,7 @@ export class Engine {
     if (['clasico', 'uno', 'ninguno'].includes(patch.safe)) st.safe = patch.safe;
     if (THEMES[patch.theme]) st.theme = patch.theme;
     if (typeof patch.pub === 'boolean') st.pub = patch.pub;
+    if (typeof patch.img === 'boolean') st.img = patch.img;
     if (['coop', 'comp'].includes(patch.mode)) st.mode = patch.mode;
     if (['off', 'mix', 'only'].includes(patch.customMode)) st.customMode = this.custom.list.length ? patch.customMode : 'off';
   }
@@ -276,6 +277,12 @@ export class Engine {
     if (st.customMode === 'only') return this.bank.pick({ cats: [], d, used: this.used, seenCount, lastCat: null, pool: customPool });
     if (st.customMode === 'mix' && customPool.length && Math.random() < 0.4) {
       const it = this.bank.pick({ cats: [], d, used: this.used, seenCount, lastCat: null, pool: customPool });
+      if (it) return it;
+    }
+    // Preguntas con imagen (emojis): una de cada cinco, más o menos, si el anfitrión las dejó activas.
+    if (st.img !== false && g.lastCat !== 'img' && Math.random() < 0.2) {
+      const imgPool = this.bank.imgItems.filter(x => !this.used.has(x.id));
+      const it = imgPool.length && this.bank.pick({ cats: [], d, used: this.used, seenCount, lastCat: null, pool: imgPool });
       if (it) return it;
     }
     let it = this.bank.pick({ cats: st.cats, d, used: this.used, seenCount, lastCat: g.lastCat });
