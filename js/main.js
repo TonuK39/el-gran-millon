@@ -124,6 +124,22 @@ const npcs = Array.from({ length: 3 }, (_, i) => ({
   av: { color: (i * 4 + 2) % 12, eyes: (i * 2 + 1) % 6, mouth: i % 6, hat: (i + 1) % 4 },
 }));
 
+// ---- Instalar como app (PWA) ----
+let installPrompt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; $('#btn-install')?.classList.remove('hidden'); });
+addEventListener('appinstalled', () => { installPrompt = null; $('#btn-install')?.classList.add('hidden'); toast('📲 ¡Listo! El Gran Millón ya está en tu pantalla de inicio.', 4500); });
+function initInstall() {
+  const b = $('#btn-install');
+  if (!b) return;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (!standalone && ios) b.classList.remove('hidden');
+  b.addEventListener('click', async () => {
+    if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice.catch(() => null); installPrompt = null; b.classList.add('hidden'); }
+    else if (ios) openModal('<h2>📲 Instalar en iPhone</h2><p>En Safari, toca el botón <b>Compartir</b> (el cuadro con la flecha) y luego <b>«Agregar a inicio»</b>.</p>');
+  });
+}
+
 // Avisa si el nombre ya lo reservó otra persona en el ranking (ligado a IP + dispositivo).
 let nametagTimer = 0;
 function checkNametagSoon() {
@@ -145,6 +161,7 @@ function checkNametagSoon() {
 }
 
 function initHome() {
+  initInstall();
   const input = $('#name-input');
   input.value = profile.name || '';
   input.addEventListener('input', () => {
