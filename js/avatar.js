@@ -43,9 +43,10 @@ function normCfg(cfg) {
     mouth: wrapIdx(c.mouth, AVATAR.mouths.length),
     hat: wrapIdx(c.hat, AVATAR.hats.length),
     acc: wrapIdx(c.acc, AVATAR.accs.length),
+    pet: wrapIdx(c.pet, AVATAR.pets.length),
   };
 }
-const cfgKey = c => `${c.color}.${c.eyes}.${c.mouth}.${c.hat}.${c.acc}`;
+const cfgKey = c => `${c.color}.${c.eyes}.${c.mouth}.${c.hat}.${c.acc}.${c.pet}`;
 
 // ---------- geometrías compartidas (caché a nivel de módulo; nunca se liberan) ----------
 const GEO = new Map();
@@ -292,6 +293,31 @@ function materialSet(ci) {
     bow: () => std({ color: '#e63946', roughness: 0.5 }),
     bowKnot: () => std({ color: '#a4161a', roughness: 0.5 }),
     scarf: () => std({ color: accent.clone().lerp(WHITE, 0.15), vertexColors: true, roughness: 0.85 }),
+    pirate: () => std({ color: '#1f1b24', roughness: 0.6 }),
+    pirateDouble: () => std({ color: '#1f1b24', roughness: 0.6, side: THREE.DoubleSide }),
+    skull: () => std({ color: '#f4f1e8', roughness: 0.5 }),
+    chef: () => std({ color: '#fbfbfb', roughness: 0.8 }),
+    flowerA: () => std({ color: '#ff5d8f', roughness: 0.6 }),
+    flowerB: () => std({ color: '#ffd23f', roughness: 0.6 }),
+    flowerC: () => std({ color: '#8b5cf6', roughness: 0.6 }),
+    leaf: () => std({ color: '#3bb273', roughness: 0.7 }),
+    glass: () => smooth({ color: '#cfe8ff', roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false }),
+    spaceRing: () => std({ color: '#e8ecf2', metalness: 0.4, roughness: 0.35 }),
+    halo: () => std({ color: '#ffe066', roughness: 0.25, emissive: '#ffcc33', emissiveIntensity: 0.9 }),
+    tie: () => std({ color: '#c1121f', roughness: 0.55 }),
+    cape: () => std({ color: '#b5179e', roughness: 0.6, side: THREE.DoubleSide }),
+    capeIn: () => std({ color: '#ffd23f', roughness: 0.6, side: THREE.DoubleSide }),
+    petBrown: () => std({ color: '#b07a4a', roughness: 0.75 }),
+    petCream: () => std({ color: '#f3dfc1', roughness: 0.8 }),
+    petOrange: () => std({ color: '#f39c3d', roughness: 0.75 }),
+    petYellow: () => std({ color: '#ffd84d', roughness: 0.7 }),
+    beak: () => std({ color: '#ff8c1a', roughness: 0.6 }),
+    petPurple: () => std({ color: '#9b5de5', roughness: 0.6 }),
+    petGreen: () => std({ color: '#3fbf6f', roughness: 0.6 }),
+    petGreenDouble: () => std({ color: '#2a9d55', roughness: 0.6, side: THREE.DoubleSide }),
+    petMetal: () => std({ color: '#aab4c0', metalness: 0.6, roughness: 0.35 }),
+    petRed: () => std({ color: '#ff3b3b', roughness: 0.4, emissive: '#7a0000', emissiveIntensity: 0.4 }),
+    petCyan: () => std({ color: '#38e8ff', roughness: 0.3, emissive: '#0a6b80', emissiveIntensity: 0.6 }),
   };
   const get = k => made[k] || (made[k] = defs[k]());
   return { get, list, dark };
@@ -673,8 +699,229 @@ function buildHat(kind, M) {
       }
       break;
     }
+    case 'pirata': {
+      piv.rotation.set(-0.05, 0, -0.08);
+      const B = 0.42;
+      const crown = mesh(geo('pirCrown', () => new THREE.SphereGeometry(0.5, 14, 6, 0, TAU, 0, 1.2)), M.get('pirate'));
+      crown.position.y = B - 0.18;
+      crown.scale.y = 0.95;
+      piv.add(crown);
+      for (let k = 0; k < 3; k++) {   // tricornio: tres alas levantadas
+        const a = k * TAU / 3 + PI;
+        const wing = mesh(geo('pirWing', () => new THREE.CylinderGeometry(0.46, 0.46, 0.3, 12, 1, true, -0.62, 1.24)), M.get('pirateDouble'));
+        wing.position.set(Math.sin(a) * 0.12, B + 0.06, Math.cos(a) * 0.12);
+        wing.rotation.y = a;
+        piv.add(wing);
+      }
+      const sk = mesh(unitSphere(), M.get('skull'));
+      sk.scale.set(0.075, 0.07, 0.03);
+      sk.position.set(0, B + 0.12, 0.47);
+      piv.add(sk);
+      break;
+    }
+    case 'chef': {
+      piv.rotation.set(-0.05, 0, 0.06);
+      const band = mesh(geo('chefBand', () => new THREE.CylinderGeometry(0.47, 0.5, 0.26, 18)), M.get('chef'));
+      band.position.y = 0.4;
+      piv.add(band);
+      for (const [x, z, s] of [[0, 0, 0.36], [0.22, 0.1, 0.27], [-0.22, 0.1, 0.27], [0.12, -0.2, 0.27], [-0.14, -0.2, 0.27]]) {
+        const puff = mesh(unitSphere(), M.get('chef'));
+        puff.scale.setScalar(s);
+        puff.position.set(x, 0.72, z);
+        piv.add(puff);
+      }
+      break;
+    }
+    case 'flores': {
+      piv.rotation.set(-0.12, 0, 0);
+      const ring = mesh(geo('flowerRing', () => new THREE.TorusGeometry(0.5, 0.035, 5, 24).rotateX(PI / 2)), M.get('leaf'));
+      ring.position.y = 0.36;
+      piv.add(ring);
+      const cols = ['flowerA', 'flowerB', 'flowerC'];
+      for (let k = 0; k < 9; k++) {
+        const a = k * TAU / 9;
+        const f = new THREE.Group();
+        f.position.set(Math.sin(a) * 0.5, 0.38, Math.cos(a) * 0.5);
+        for (let p = 0; p < 5; p++) {
+          const pa = p * TAU / 5;
+          const petal = mesh(unitSphere(), M.get(cols[k % 3]));
+          petal.scale.set(0.055, 0.03, 0.055);
+          petal.position.set(Math.sin(pa) * 0.05, 0.02, Math.cos(pa) * 0.05);
+          f.add(petal);
+        }
+        const c = mesh(unitSphere(), M.get('flowerB'));
+        c.scale.setScalar(0.035);
+        c.position.y = 0.035;
+        f.add(c);
+        piv.add(f);
+      }
+      break;
+    }
+    case 'astronauta': {
+      const bubble = mesh(geo('spaceBubble', () => new THREE.SphereGeometry(0.74, 24, 16)), M.get('glass'));
+      bubble.position.y = -0.02;
+      bubble.castShadow = false;
+      piv.add(bubble);
+      const ring = mesh(geo('spaceRing', () => new THREE.TorusGeometry(0.6, 0.06, 8, 28).rotateX(PI / 2)), M.get('spaceRing'));
+      ring.position.y = -0.52;
+      piv.add(ring);
+      const ant = mesh(geo('spaceAnt', () => new THREE.CylinderGeometry(0.015, 0.015, 0.25, 6)), M.get('spaceRing'));
+      ant.position.set(0.35, 0.72, 0);
+      ant.rotation.z = -0.4;
+      piv.add(ant);
+      const tip = mesh(unitSphere(), M.get('petRed'));
+      tip.scale.setScalar(0.05);
+      tip.position.set(0.41, 0.84, 0);
+      piv.add(tip);
+      break;
+    }
+    case 'aureola': {
+      const halo = mesh(geo('haloRing', () => new THREE.TorusGeometry(0.36, 0.045, 8, 32).rotateX(PI / 2)), M.get('halo'));
+      halo.position.y = 0.88;
+      halo.rotation.z = 0.12;
+      piv.add(halo);
+      break;
+    }
     default: break;
   }
+  return g;
+}
+
+// ---------- mascotas (en coordenadas del suelo, al lado del personaje) ----------
+function petEyes(g, M, x, y, z, r = 0.035) {
+  for (const side of [-1, 1]) {
+    const e = mesh(unitSphere(), M.get('pupil'));
+    e.scale.setScalar(r);
+    e.position.set(x + side * r * 2.1, y, z);
+    g.add(e);
+    const s = mesh(unitSphere(), M.get('shine'));
+    s.scale.setScalar(r * 0.35);
+    s.position.set(x + side * r * 2.1 + r * 0.3, y + r * 0.35, z + r * 0.8);
+    g.add(s);
+  }
+}
+function buildPet(kind, M) {
+  const g = new THREE.Group();
+  const body = new THREE.Group();   // la parte que rebota al animar
+  g.add(body);
+  const E = (mat, sx, sy, sz, x, y, z) => { const o = ell(M.get(mat), sx, sy, sz, x, y, z); body.add(o); return o; };
+  switch (kind) {
+    case 'perro': {
+      E('petBrown', 0.2, 0.15, 0.26, 0, 0.2, 0);
+      E('petBrown', 0.17, 0.16, 0.16, 0, 0.42, 0.2);
+      E('petCream', 0.08, 0.06, 0.08, 0, 0.38, 0.35);
+      E('pupil', 0.03, 0.025, 0.025, 0, 0.41, 0.43);
+      for (const s of [-1, 1]) {
+        const ear = E('petCream', 0.06, 0.12, 0.03, s * 0.15, 0.4, 0.17);
+        ear.rotation.z = s * 0.35;
+        E('petBrown', 0.055, 0.08, 0.055, s * 0.11, 0.06, 0.15);
+        E('petBrown', 0.055, 0.08, 0.055, s * 0.11, 0.06, -0.15);
+      }
+      const tail = E('petBrown', 0.03, 0.1, 0.03, 0, 0.3, -0.27);
+      tail.rotation.x = -0.6;
+      petEyes(body, M, 0, 0.47, 0.34);
+      break;
+    }
+    case 'gato': {
+      E('petOrange', 0.18, 0.15, 0.24, 0, 0.2, 0);
+      E('petOrange', 0.17, 0.15, 0.15, 0, 0.42, 0.17);
+      E('petCream', 0.07, 0.05, 0.05, 0, 0.38, 0.3);
+      for (const s of [-1, 1]) {
+        const ear = mesh(geo('catEar', () => new THREE.ConeGeometry(0.06, 0.12, 4)), M.get('petOrange'));
+        ear.position.set(s * 0.1, 0.57, 0.15);
+        ear.rotation.z = -s * 0.25;
+        body.add(ear);
+        E('petCream', 0.05, 0.07, 0.05, s * 0.1, 0.05, 0.14);
+        E('petOrange', 0.05, 0.07, 0.05, s * 0.1, 0.05, -0.14);
+      }
+      const tail = mesh(geo('catTail', () => new THREE.TorusGeometry(0.14, 0.03, 6, 12, PI * 1.2)), M.get('petOrange'));
+      tail.position.set(0, 0.36, -0.24);
+      tail.rotation.y = PI / 2;
+      body.add(tail);
+      petEyes(body, M, 0, 0.45, 0.3, 0.032);
+      break;
+    }
+    case 'pollito': {
+      E('petYellow', 0.18, 0.17, 0.18, 0, 0.19, 0);
+      E('petYellow', 0.13, 0.13, 0.13, 0, 0.4, 0.05);
+      const beak = mesh(geo('chickBeak', () => new THREE.ConeGeometry(0.04, 0.09, 6).rotateX(PI / 2)), M.get('beak'));
+      beak.position.set(0, 0.38, 0.2);
+      body.add(beak);
+      for (const s of [-1, 1]) {
+        const w = E('petYellow', 0.04, 0.09, 0.1, s * 0.18, 0.2, 0);
+        w.rotation.z = s * 0.3;
+        E('beak', 0.04, 0.015, 0.06, s * 0.07, 0.015, 0.05);
+      }
+      E('beak', 0.02, 0.05, 0.02, 0, 0.54, 0.04);
+      petEyes(body, M, 0, 0.43, 0.15, 0.026);
+      break;
+    }
+    case 'pulpo': {
+      E('petPurple', 0.2, 0.22, 0.2, 0, 0.36, 0);
+      for (let k = 0; k < 6; k++) {
+        const a = k * TAU / 6 + 0.3;
+        const t = mesh(geo('octoArm', () => new THREE.CapsuleGeometry(0.04, 0.16, 3, 6)), M.get('petPurple'));
+        t.position.set(Math.sin(a) * 0.14, 0.1, Math.cos(a) * 0.14);
+        t.rotation.set(Math.cos(a) * 0.7, 0, -Math.sin(a) * 0.7);
+        body.add(t);
+      }
+      petEyes(body, M, 0, 0.36, 0.19, 0.04);
+      break;
+    }
+    case 'robot': {
+      const b = mesh(geo('robBody', () => new THREE.BoxGeometry(0.28, 0.24, 0.22)), M.get('petMetal'));
+      b.position.y = 0.2;
+      body.add(b);
+      const h = mesh(geo('robHead', () => new THREE.BoxGeometry(0.26, 0.2, 0.2)), M.get('petMetal'));
+      h.position.y = 0.45;
+      body.add(h);
+      for (const s of [-1, 1]) {
+        const eye = mesh(unitSphere(), M.get('petCyan'));
+        eye.scale.set(0.035, 0.035, 0.015);
+        eye.position.set(s * 0.06, 0.46, 0.1);
+        body.add(eye);
+        const leg = mesh(geo('robLeg', () => new THREE.CylinderGeometry(0.03, 0.03, 0.1, 6)), M.get('petMetal'));
+        leg.position.set(s * 0.08, 0.04, 0);
+        body.add(leg);
+      }
+      const ant = mesh(geo('robAnt', () => new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6)), M.get('petMetal'));
+      ant.position.y = 0.61;
+      body.add(ant);
+      const bulb = mesh(unitSphere(), M.get('petRed'));
+      bulb.scale.setScalar(0.035);
+      bulb.position.y = 0.68;
+      body.add(bulb);
+      break;
+    }
+    case 'dragon': {
+      E('petGreen', 0.18, 0.16, 0.24, 0, 0.22, 0);
+      E('petGreen', 0.15, 0.14, 0.16, 0, 0.45, 0.17);
+      E('petYellow', 0.1, 0.1, 0.05, 0, 0.2, 0.2);
+      for (const s of [-1, 1]) {
+        const horn = mesh(geo('dragHorn', () => new THREE.ConeGeometry(0.025, 0.1, 5)), M.get('petCream'));
+        horn.position.set(s * 0.07, 0.6, 0.12);
+        horn.rotation.x = -0.4;
+        body.add(horn);
+        const wing = mesh(geo('dragWing', () => {
+          const sh = new THREE.Shape();
+          sh.moveTo(0, 0); sh.lineTo(0.28, 0.12); sh.lineTo(0.22, -0.02); sh.lineTo(0.26, -0.1); sh.lineTo(0, -0.05);
+          return new THREE.ShapeGeometry(sh);
+        }), M.get('petGreenDouble'));
+        wing.position.set(s * 0.12, 0.3, -0.05);
+        wing.rotation.set(0, s > 0 ? -0.5 : PI + 0.5, 0.3);
+        body.add(wing);
+        E('petGreen', 0.05, 0.07, 0.05, s * 0.1, 0.06, 0.12);
+        E('petGreen', 0.05, 0.07, 0.05, s * 0.1, 0.06, -0.12);
+      }
+      const tail = mesh(geo('dragTail', () => new THREE.ConeGeometry(0.06, 0.3, 6).rotateX(-PI / 2 - 0.4)), M.get('petGreen'));
+      tail.position.set(0, 0.18, -0.32);
+      body.add(tail);
+      petEyes(body, M, 0, 0.5, 0.3, 0.03);
+      break;
+    }
+    default: return null;
+  }
+  g.scale.setScalar(1.45);
   return g;
 }
 
@@ -719,6 +966,51 @@ function buildAcc(kind, M) {
       coin.position.set(0, Y - 0.2, zFront + 0.06);
       coin.rotation.x = -0.12;
       g.add(coin);
+      break;
+    }
+    case 'corbata': {
+      const knot = mesh(unitIco(), M.get('tie'));
+      knot.scale.set(0.05, 0.045, 0.035);
+      knot.position.set(0, Y - 0.03, zFront + 0.03);
+      g.add(knot);
+      const blade = mesh(geo('tieBlade', () => {
+        const sh = new THREE.Shape();
+        sh.moveTo(-0.035, 0); sh.lineTo(0.035, 0); sh.lineTo(0.07, -0.3); sh.lineTo(0, -0.37); sh.lineTo(-0.07, -0.3);
+        return new THREE.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: false });
+      }), M.get('tie'));
+      blade.position.set(0, Y - 0.05, zFront + 0.02);
+      blade.rotation.x = -0.1;
+      g.add(blade);
+      break;
+    }
+    case 'lei': {
+      const cols = ['flowerA', 'flowerB', 'flowerC', 'flowerA'];
+      for (let k = 0; k < 14; k++) {
+        const a = k * TAU / 14;
+        const f = mesh(unitIco(), M.get(cols[k % 4]));
+        f.scale.setScalar(0.06);
+        const r = TORSO_RT + 0.03;
+        f.position.set(Math.sin(a) * r, Y - 0.04 - 0.1 * Math.max(0, Math.cos(a)), Math.cos(a) * r);
+        g.add(f);
+      }
+      break;
+    }
+    case 'capa': {
+      const cape = mesh(geo('capeCloth', () => {
+        const c = new THREE.CylinderGeometry(TORSO_RT + 0.04, TORSO_RB + 0.22, TORSO_H + 0.05, 14, 3, true, PI / 2 + 0.35, PI - 0.7);
+        const p = c.attributes.position;   // ondas suaves en el borde de abajo
+        for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setZ(i, p.getZ(i) + 0.03 * Math.sin(p.getX(i) * 14));
+        c.computeVertexNormals();
+        return c;
+      }), M.get('cape'));
+      cape.position.y = TORSO_H / 2 - 0.08;
+      g.add(cape);
+      for (const s of [-1, 1]) {
+        const clasp = mesh(unitSphere(), M.get('gold'));
+        clasp.scale.setScalar(0.045);
+        clasp.position.set(s * 0.2, Y + 0.01, zFront - 0.04);
+        g.add(clasp);
+      }
       break;
     }
     default: break;
@@ -811,6 +1103,9 @@ export function buildAvatar(cfg) {
   }
   headG.add(buildHat(AVATAR.hats[c.hat], M));
   hips.add(buildAcc(AVATAR.accs[c.acc], M));
+  // La mascota va en la raíz (no gira ni salta con el personaje) a su derecha.
+  const pet = buildPet(AVATAR.pets[c.pet], M);
+  if (pet) { pet.position.set(0.82, 0, 0.32); pet.rotation.y = -0.45; root.add(pet); }
 
   const ud = root.userData;
   ud.isAvatar = true;
@@ -826,7 +1121,7 @@ export function buildAvatar(cfg) {
   ud.clock = 0;
   ud.pose = { ...REST };
   // Referencias a nodos y materiales: no enumerables para que clone()/toJSON no fallen.
-  Object.defineProperty(ud, '_r', { value: { rig, hips, neck, headG, feet, arms, pupils: R.pupils, blinkers: R.blinkers, mats: M.list }, enumerable: false, writable: true, configurable: true });
+  Object.defineProperty(ud, '_r', { value: { rig, hips, neck, headG, feet, arms, pet, pupils: R.pupils, blinkers: R.blinkers, mats: M.list }, enumerable: false, writable: true, configurable: true });
   applyPose(root, ud.pose, 1);
   return root;
 }
@@ -1028,6 +1323,14 @@ export function updateAvatar(avatar, dt, t) {
   const P = ud.pose;
   for (const key of KEYS) P[key] += (_target[key] - P[key]) * ks;
   applyPose(avatar, P, blink);
+  // la mascota da saltitos y se mece; más rápido si su dueño está feliz o bailando
+  const pet = ud._r.pet;
+  if (pet && pet.children[0]) {
+    const fast = ud.anim === 'happy' || ud.anim === 'dance' ? 2.2 : 1;
+    const b = pet.children[0];
+    b.position.y = 0.05 * Math.abs(Math.sin(time * 2.6 * fast));
+    b.rotation.z = 0.08 * Math.sin(time * 1.3 * fast);
+  }
 }
 
 export function disposeAvatar(avatar) {
@@ -1127,7 +1430,7 @@ export class AvatarStudio {
     const w = canvas2d.width | 0, h = canvas2d.height | 0;
     if (!w || !h) return;
     // encuadre fijo de cuerpo entero (cabe el sombrero más alto y los saltos)
-    this._aim(1.43, 1.5, 0.98, w / h, 8);
+    this._aim(1.43, 1.5, av.userData._r.pet ? 1.25 : 0.98, w / h, 8);
     const jump = av.userData._r.rig.position.y;
     this._shadow.visible = true;
     this._shadow.scale.setScalar(clamp(1 - jump * 1.2, 0.55, 1));
@@ -1137,9 +1440,10 @@ export class AvatarStudio {
     ctx.drawImage(this.renderer.domElement, 0, 0, w, h);
   }
 
-  thumb(cfg, size = 96) {
+  // full: cuerpo entero (para la tienda: se ven accesorios y mascota); si no, solo la cabeza.
+  thumb(cfg, size = 96, full = false) {
     const px = clamp(Math.round(Number(size) || 96), 16, 1024);
-    const c = normCfg(cfg), key = cfgKey(c) + '@' + px;
+    const c = normCfg(cfg), key = cfgKey(c) + '@' + px + (full ? 'f' : '');
     const hit = this._thumbs.get(key);
     if (hit) return hit;
     if (!this.renderer) return '';
@@ -1150,8 +1454,14 @@ export class AvatarStudio {
     this.scene.add(av);
     av.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(av);
-    const top = Math.max(2.2, box.max.y + 0.04), bottom = 0.84;
-    this._aim((top + bottom) / 2, (top - bottom) / 2, 0.72, 1, 6);
+    if (full) {
+      const top = box.max.y + 0.06, bottom = -0.02;
+      const halfW = Math.max(Math.abs(box.min.x), Math.abs(box.max.x)) + 0.04;
+      this._aim((top + bottom) / 2, (top - bottom) / 2, halfW, 1, 8);
+    } else {
+      const top = Math.max(2.2, box.max.y + 0.04), bottom = 0.84;
+      this._aim((top + bottom) / 2, (top - bottom) / 2, 0.72, 1, 6);
+    }
     this._render(px, px);
     const url = this.renderer.domElement.toDataURL('image/png');
     disposeAvatar(av);
