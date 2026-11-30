@@ -29,7 +29,15 @@ export class Bank {
           this.byId.set(item.id, item);
         });
       } catch (e) { console.warn('No se pudo cargar el tema', c.id, e); }
-    })).then(() => { this.loaded = true; return this; });
+    })).then(async () => {
+      // Quita las preguntas que se sacaron del juego desde la página de reportes.
+      try {
+        const { fetchDisabledQuestions } = await import('./net.js');
+        const off = new Set(await fetchDisabledQuestions());
+        if (off.size) { this.items = this.items.filter(q => !off.has(q.id)); }
+      } catch { /* sin conexión: se usan todas */ }
+      this.loaded = true; return this;
+    });
     return this.loading;
   }
 

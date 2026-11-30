@@ -203,6 +203,13 @@ export class Engine {
         s.players = s.players.filter(x => x.online);
         this.t = { phaseEnd: 0, deadline: 0, finalAt: 0, total: 0, remainAtLock: 0 };
         break;
+      case 'rematch': // Revancha en un toque: misma sala y mismos ajustes, sin pasar por la sala de espera.
+        if (!isHost || s.phase !== 'over') return null;
+        s.phase = 'lobby'; s.game = null;
+        s.players = s.players.filter(x => x.online);
+        this.t = { phaseEnd: 0, deadline: 0, finalAt: 0, total: 0, remainAtLock: 0 };
+        err = this.start();
+        break;
       case 'kick': if (!isHost) return null; this.kick(a.id); break;
       default: return null;
     }
@@ -353,10 +360,17 @@ export class Engine {
     const final = !(g.picked != null && g.picked !== this.answer && g.dbl);
     if (final) {
       g.ps = g.ps || {};
+      const voters = Object.values(g.votes).filter(v => v.o !== 4);
+      const okCount = voters.filter(v => v.o === this.answer).length;
       for (const [pid, v] of Object.entries(g.votes)) {
-        const st = g.ps[pid] || (g.ps[pid] = { ok: 0, n: 0 });
+        const st = g.ps[pid] || (g.ps[pid] = { ok: 0, n: 0, ms: 0, lone: 0 });
         st.n++;
-        if (v.o === this.answer) st.ok++;
+        if (v.o === this.answer) {
+          st.ok++;
+          // Para los premios del final: tiempo de respuesta y si fue el único que acertó.
+          st.ms = (st.ms || 0) + Math.max(0, v.t - (this.t.votingStart || v.t));
+          if (okCount === 1 && voters.length >= 2) st.lone = (st.lone || 0) + 1;
+        }
       }
     }
     if (g.picked != null && g.picked === this.answer) {

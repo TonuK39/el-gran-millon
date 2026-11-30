@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>El Gran Millón · Reportes</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: dark; --bg: #120d2b; --card: #1f1846; --line: #3a3170; --tx: #f3f0ff; --mu: #a9a2d6; --ok: #5fd38d; --bad: #ff6b81; --gold: #ffd23f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--tx); }
+    main { max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .mu { color: var(--mu); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 12px 0; }
+    input, button, select { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: #2a2260; color: var(--tx); padding: 9px 12px; }
+    button { cursor: pointer; font-weight: 700; }
+    button:hover { filter: brightness(1.15); }
+    .go { background: var(--gold); color: #1b1300; border-color: var(--gold); }
+    .bad { background: #4a1930; border-color: var(--bad); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .q { font-weight: 700; font-size: 16px; margin: 4px 0 8px; }
+    .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 0 0 8px; padding: 0; list-style: none; }
+    .opts li.ok { color: var(--ok); font-weight: 700; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #2a2260; margin: 0 4px 4px 0; font-size: 13px; }
+    .tag.off { background: #4a1930; color: #ffc2cc; }
+    .notes { margin: 6px 0 10px; padding-left: 18px; color: var(--mu); }
+    .hidden { display: none !important; }
+    #msg { min-height: 1.4em; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>⚑ Preguntas reportadas</h1>
+  <p class="mu">Página privada de El Gran Millón. Aquí ves lo que los jugadores marcaron como incorrecto o confuso y puedes sacar una pregunta del juego al instante.</p>
+
+  <form id="login" class="card row">
+    <input id="key" type="password" placeholder="Clave de administrador" autocomplete="current-password" required style="flex:1;min-width:200px">
+    <button class="go" type="submit">Entrar</button>
+  </form>
+
+  <section id="panel" class="hidden">
+    <div class="row">
+      <select id="view"><option value="open">Pendientes</option><option value="done">Ya revisadas</option></select>
+      <button id="reload" type="button">↻ Actualizar</button>
+      <button id="logout" type="button">Salir</button>
+    </div>
+    <p id="msg" class="mu"></p>
+    <div id="list"></div>
+  </section>
+</main>
+<script type="module">
+  import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm';
+  import { SUPABASE_URL, SUPABASE_KEY, CAT_BY_ID } from './js/config.js';
+
+  const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const REASONS = { incorrecta: 'Respuesta incorrecta', confusa: 'Confusa o con dos respuestas', repetida: 'Repetida', ofensiva: 'Ofensiva', otra: 'Otro motivo' };
+  let KEY = sessionStorage.getItem('egm.admin') || '';
+  const banks = {};
+
+  async function question(id) {
+    const m = /^([a-z]{3})(\d+)$/.exec(id || '');
+    if (!m) return null;
+    const [, cat, i] = m;
+    if (!banks[cat]) banks[cat] = fetch(`data/q/${cat}.json`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    const data = await banks[cat];
+    const q = data && data.q && data.q[+i];
+    return q ? { cat, d: q[0], text: q[1], correct: q[2], wrong: q.slice(3, 6) } : null;
+  }
+
+  async function login(k) {
+    const { data, error } = await sb.rpc('admin_check', { p_key: k });
+    if (error || !data) return false;
+    KEY = k; sessionStorage.setItem('egm.admin', k);
+    return true;
+  }
+
+  async function load() {
+    $('#msg').textContent = 'Cargando…';
+    const done = $('#view').value === 'done';
+    const { data, error } = await sb.rpc('admin_reports', { p_key: KEY, p_resolved: done });
+    if (error) { $('#msg').textContent = 'No se pudo cargar: ' + error.message; return; }
+    $('#msg').textContent = data.length ? `${data.length} pregunta(s) ${done ? 'revisadas' : 'con reportes pendientes'}.` : (done ? 'Nada revisado todavía.' : '🎉 No hay reportes pendientes.');
+    const cards = await Promise.all(data.map(async r => {
+      const q = await question(r.question_id);
+      const cat = q && CAT_BY_ID[q.cat];
+      const reasons = Object.entries(r.reasons || {}).map(([k, n]) => `<span class="tag">${esc(REASONS[k] || k)} × ${n}</span>`).join('');
+      const notes = (r.notes || []).slice(0, 8).map(n => `<li>${esc(n)}</li>`).join('');
+      return `<article class="card" data-id="${esc(r.question_id)}">
+        <div class="row mu"><span>${cat ? cat.icon + ' ' + esc(cat.name) : esc(r.question_id)} · nivel ${q ? q.d : '?'} · id <b>${esc(r.question_id)}</b></span>
+          ${r.disabled ? '<span class="tag off">Fuera del juego</span>' : ''}<span style="margin-left:auto">${new Date(r.last_at).toLocaleString('es-MX')}</span></div>
+        ${q ? `<p class="q">${esc(q.text)}</p><ul class="opts"><li class="ok">✓ ${esc(q.correct)}</li>${q.wrong.map(w => `<li>✗ ${esc(w)}</li>`).join('')}</ul>`
+            : '<p class="q mu">(Pregunta personalizada o que ya no existe)</p>'}
+        <div>${reasons}</div>${notes ? `<ul class="notes">${notes}</ul>` : ''}
+        <div class="row">
+          ${r.disabled ? '<button data-a="enable">Volver a usarla</button>' : '<button class="bad" data-a="disable">Sacar del juego</button>'}
+          ${done ? '' : '<button data-a="resolve">Marcar como revisada</button>'}
+        </div></article>`;
+    }));
+    $('#list').innerHTML = cards.join('');
+  }
+
+  $('#list').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-a]');
+    if (!b) return;
+    const id = b.closest('[data-id]').dataset.id;
+    b.disabled = true;
+    const { error } = await sb.rpc('admin_action', { p_key: KEY, p_question_id: id, p_action: b.dataset.a, p_note: null });
+    if (error) { $('#msg').textContent = 'Error: ' + error.message; b.disabled = false; return; }
+    load();
+  });
+  $('#login').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#login button').disabled = true;
+    const ok = await login($('#key').value);
+    $('#login button').disabled = false;
+    if (!ok) { alert('Clave incorrecta.'); return; }
+    show();
+  });
+  $('#view').addEventListener('change', load);
+  $('#reload').addEventListener('click', load);
+  $('#logout').addEventListener('click', () => { sessionStorage.removeItem('egm.admin'); KEY = ''; location.reload(); });
+  function show() { $('#login').classList.add('hidden'); $('#panel').classList.remove('hidden'); load(); }
+  if (KEY) login(KEY).then(ok => ok ? show() : sessionStorage.removeItem('egm.admin'));
+</script>
+</body>
+</html>

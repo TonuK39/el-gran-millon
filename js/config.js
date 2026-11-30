@@ -26,6 +26,10 @@ export const CATEGORIES = [
   { id: 'art', name: 'Arte y literatura', icon: '🎨' },
   { id: 'com', name: 'Comida y bebida', icon: '🍕' },
   { id: 'lat', name: 'Latinoamérica', icon: '🌮' },
+  { id: 'ani', name: 'Animales', icon: '🐾' },
+  { id: 'mit', name: 'Mitología', icon: '🏺' },
+  { id: 'anm', name: 'Anime y cómics', icon: '🎌' },
+  { id: 'mex', name: 'México', icon: '🌵' },
 ];
 export const CAT_BY_ID = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
 

@@ -3,9 +3,9 @@ import {
   CATEGORIES, CAT_BY_ID, ROLES, BASE_ROLES, THEMES, AVATAR, HAT_UNLOCKS, REACTIONS, QUICK_PHRASES, MAX_PLAYERS,
   TIME_OPTIONS, DIFFICULTIES, SAFE_MODES, LADDERS, safeLevels, fmtMoney, randomTeamName,
 } from './config.js';
-import { profile, saveProfile, isThemeUnlocked, isRoleUnlocked, isHatUnlocked, recordGame, getSeen, addSeen, myId } from './storage.js';
+import { profile, saveProfile, isThemeUnlocked, isRoleUnlocked, isHatUnlocked, recordGame, getSeen, addSeen, myId, deviceId } from './storage.js';
 import { Bank, parseCustom, CUSTOM_MAX } from './questions.js';
-import { Room, newCode, cleanCode, findPublicRooms, LobbyAd, submitFame, fetchFame, fameRank, reportQuestion } from './net.js';
+import { Room, newCode, cleanCode, findPublicRooms, LobbyAd, submitFame, fetchFame, fameRank, reportQuestion, submitScore, fetchLeaderboard, nametagStatus } from './net.js';
 import { Engine, defaultSettings, newRoomState } from './engine.js';
 import { Stage } from './scene.js';
 import { AvatarStudio } from './avatar.js';
@@ -124,6 +124,26 @@ const npcs = Array.from({ length: 3 }, (_, i) => ({
   av: { color: (i * 4 + 2) % 12, eyes: (i * 2 + 1) % 6, mouth: i % 6, hat: (i + 1) % 4 },
 }));
 
+// Avisa si el nombre ya lo reservó otra persona en el ranking (ligado a IP + dispositivo).
+let nametagTimer = 0;
+function checkNametagSoon() {
+  clearTimeout(nametagTimer);
+  nametagTimer = setTimeout(async () => {
+    const n = (profile.name || '').trim();
+    let hint = $('#name-tag');
+    if (!hint) {
+      hint = document.createElement('p');
+      hint.id = 'name-tag'; hint.className = 'muted small hidden'; hint.setAttribute('aria-live', 'polite');
+      $('#name-error').after(hint);
+    }
+    if (n.length < 2) { hint.classList.add('hidden'); return; }
+    const st = await nametagStatus(n, deviceId());
+    if ((profile.name || '').trim() !== n) return;
+    hint.textContent = st === 'taken' ? `🏷️ «${n}» ya es de otro jugador en el ranking. Puedes jugar, pero tus ganancias no contarán hasta que uses otro nombre.` : '';
+    hint.classList.toggle('hidden', st !== 'taken');
+  }, 700);
+}
+
 function initHome() {
   const input = $('#name-input');
   input.value = profile.name || '';
@@ -131,7 +151,9 @@ function initHome() {
     profile.name = input.value.trim().slice(0, 16);
     if (profile.name.length >= 2) { profile.nameOk = true; input.classList.remove('need'); $('#name-error').classList.add('hidden'); }
     saveProfile(); setHomePlayers();
+    checkNametagSoon();
   });
+  checkNametagSoon();
   const side = d => AM_ROWS.map(r => {
     const lbl = `${r.label} ${d < 0 ? 'anterior' : 'siguiente'}`;
     return `<button type="button" data-key="${r.key}" data-d="${d}" title="${lbl}" aria-label="${lbl}">${d < 0 ? '<b>◀</b>' : ''}<i>${r.icon}</i>${d > 0 ? '<b>▶</b>' : ''}</button>`;
@@ -1066,6 +1088,7 @@ function renderOver(st) {
   if (S.recorded !== g.id && inRoster) {
     S.recorded = g.id;
     S.unlocks = recordGame({ level: o.level, len: g.len, prize: o.prize, won: o.kind === 'win', walked: o.kind === 'walk', correct: g.correct, teamSize: g.roster.length });
+    if (!g.custom) sendDailyScore(o.prize, 'coop');
     addSeen(g.asked);
     if (S.unlocks.length) setTimeout(() => audio.sfx('unlock'), 1800);
   }
@@ -1093,10 +1116,11 @@ function renderOver(st) {
     <p class="over-sub">${esc(g.team || '')} · superaron ${o.level} de ${g.len} preguntas</p>
     ${ans}
     <div class="team-rank" aria-label="Aciertos de cada jugador">${ranked.map((p, i) => `<div class="tr-item ${p.id === me.id ? 'me' : ''}"><span class="tr-medal">${medal(i)}</span>${imgThumb(p.av, p.name, 64)}<span class="tr-name">${esc(p.name)}</span><span class="tr-ok">✓ ${(ps[p.id] || {}).ok || 0}</span></div>`).join('')}</div>
+    ${awardsHtml(g.roster, ps)}
     <div class="unlocks">${S.recorded === g.id ? S.unlocks.map((u, i) => `<div class="unlock" style="animation-delay:${1.2 + i * 0.3}s">🎁 ¡Desbloqueaste ${esc(u.kind.toLowerCase())}: ${u.icon} ${esc(u.name)}!</div>`).join('') : ''}</div>
     <p class="fame-note" id="fame-note">${eligible ? '' : (g.custom ? 'Las partidas con preguntas personalizadas no entran al Salón de la fama.' : '')}</p>
     <div class="over-actions">
-      ${isHost ? '<button class="btn btn-go btn-big" id="btn-again">Jugar otra vez</button>' : '<p class="muted" style="width:100%">Esperando a que el anfitrión vuelva a la sala…</p>'}
+      ${REMATCH_BTNS(isHost)}
       <button class="btn" id="btn-over-leave">Salir</button>
       <button class="btn btn-ghost btn-small" id="btn-report">⚑ Reportar la última pregunta</button>
     </div>
@@ -1104,6 +1128,7 @@ function renderOver(st) {
   el.classList.remove('hidden');
   const again = $('#btn-again', el);
   if (again) again.addEventListener('click', () => act({ t: 'lobby' }));
+  bindRematch(el);
   $('#btn-over-leave', el).addEventListener('click', () => leaveRoom(false));
   $('#btn-report', el).addEventListener('click', () => openReportModal(g.q));
   if (eligible) {
@@ -1115,6 +1140,44 @@ function renderOver(st) {
   }
 }
 
+// Premios del final de la partida en equipo, calculados con las estadísticas de cada jugador.
+function awardsHtml(roster, ps) {
+  const list = [];
+  const stat = p => ps[p.id] || { ok: 0, n: 0, ms: 0, lone: 0 };
+  const team = roster.length >= 2;
+  if (team) {
+    const fast = roster.filter(p => stat(p).ok >= 2).map(p => ({ p, avg: stat(p).ms / stat(p).ok })).filter(x => x.avg > 0).sort((a, b) => a.avg - b.avg)[0];
+    if (fast) list.push({ icon: '⚡', title: 'El más rápido', p: fast.p, txt: `acertaba en ${(fast.avg / 1000).toFixed(1)} s de media` });
+    const hero = roster.map(p => ({ p, n: stat(p).lone || 0 })).sort((a, b) => b.n - a.n)[0];
+    if (hero && hero.n > 0) list.push({ icon: '🦸', title: 'Salvó al equipo', p: hero.p, txt: `fue el único que acertó ${hero.n === 1 ? 'una vez' : hero.n + ' veces'}` });
+  }
+  for (const p of roster) {
+    const s = stat(p);
+    if (s.n >= 3 && s.ok === s.n) list.push({ icon: '🎯', title: 'Puntería perfecta', p, txt: `${s.ok} de ${s.n} sin fallar` });
+  }
+  if (!list.length) return '';
+  return `<div class="awards">${list.slice(0, 4).map((a, i) => `<div class="award ${a.p.id === me.id ? 'me' : ''}" style="animation-delay:${0.8 + i * 0.25}s">
+    <span class="aw-ico">${a.icon}</span><span class="aw-txt"><b>${a.title}</b><small>${esc(a.p.name)} · ${a.txt}</small></span></div>`).join('')}</div>`;
+}
+
+// Revancha en un toque (anfitrión) o volver a la sala para cambiar ajustes.
+const REMATCH_BTNS = isHost => isHost
+  ? '<button class="btn btn-go btn-big" id="btn-rematch">⚡ Revancha</button><button class="btn" id="btn-again">Cambiar ajustes</button>'
+  : '<p class="muted" style="width:100%">Esperando a que el anfitrión pida la revancha…</p>';
+function bindRematch(el) {
+  const b = $('#btn-rematch', el);
+  if (b) b.addEventListener('click', () => { b.disabled = true; audio.sfx('click'); act({ t: 'rematch' }); });
+}
+
+// Suma lo ganado al ranking del día. El nombre queda reservado para este dispositivo (y su IP).
+function sendDailyScore(prize, mode) {
+  if (!(prize > 0) || !me.name) return;
+  submitScore(me.name, deviceId(), prize, mode).then(r => {
+    if (r === 'ok') setTimeout(() => toast(`📅 Sumaste ${fmtMoney(prize)} al ranking de hoy.`, 3500), 2600);
+    else if (r === 'taken') setTimeout(() => toast(`🏷️ El nombre «${me.name}» ya es de otra persona: esta partida no cuenta en el ranking. Cambia tu nombre para aparecer.`, 7000), 2600);
+  });
+}
+
 function renderCompOver(st) {
   const g = st.game, o = g.outcome, rank = (g.comp && g.comp.rank) || [];
   const isHost = st.hostId === me.id;
@@ -1122,6 +1185,7 @@ function renderCompOver(st) {
   if (S.recorded !== g.id && mine) {
     S.recorded = g.id;
     S.unlocks = recordGame({ level: mine.correct, len: g.len, prize: mine.score, won: mine.correct >= g.len, walked: false, correct: mine.correct, teamSize: g.roster.length });
+    if (!g.custom) sendDailyScore(mine.score, 'comp');
     addSeen(g.asked);
     if (S.unlocks.length) setTimeout(() => audio.sfx('unlock'), 1800);
   }
@@ -1141,7 +1205,7 @@ function renderCompOver(st) {
     <div class="unlocks">${S.recorded === g.id ? S.unlocks.map((u, i) => `<div class="unlock" style="animation-delay:${1.2 + i * 0.3}s">🎁 ¡Desbloqueaste ${esc(u.kind.toLowerCase())}: ${u.icon} ${esc(u.name)}!</div>`).join('') : ''}</div>
     <p class="fame-note">Las partidas competitivas no entran al Salón de la fama.</p>
     <div class="over-actions">
-      ${isHost ? '<button class="btn btn-go btn-big" id="btn-again">Jugar otra vez</button>' : '<p class="muted" style="width:100%">Esperando a que el anfitrión vuelva a la sala…</p>'}
+      ${REMATCH_BTNS(isHost)}
       <button class="btn" id="btn-over-leave">Salir</button>
       <button class="btn btn-ghost btn-small" id="btn-report">⚑ Reportar la última pregunta</button>
     </div>
@@ -1149,6 +1213,7 @@ function renderCompOver(st) {
   el.classList.remove('hidden');
   const again = $('#btn-again', el);
   if (again) again.addEventListener('click', () => act({ t: 'lobby' }));
+  bindRematch(el);
   $('#btn-over-leave', el).addEventListener('click', () => leaveRoom(false));
   $('#btn-report', el).addEventListener('click', () => openReportModal(g.q));
 }
@@ -1172,10 +1237,8 @@ function duckMusic(on) {
   S.ducked = !!on;
   audio.setVolumes({ music: on ? st.music * 0.3 : st.music, sfx: on ? st.sfx * 0.75 : st.sfx });
 }
-// La voz necesita internet y va directo entre navegadores: con Wi-Fi conecta casi siempre,
-// pero muchas redes de datos móviles bloquean la conexión directa.
+// La voz necesita internet (Wi-Fi o datos móviles). Sin conexión no hay voz.
 const isOffline = () => typeof navigator.onLine === 'boolean' && !navigator.onLine;
-const onCellular = () => { const c = navigator.connection; return !!(c && c.type === 'cellular'); };
 
 function micErrorText(e) {
   const n = e && e.name;
@@ -1186,8 +1249,7 @@ function micErrorText(e) {
 async function joinVoice() {
   if (!S.room || !voice || voice.on || S.voiceJoining) return;
   if (!Voice.supported()) { toast('Tu navegador no permite chat de voz. Usa Chrome, Edge, Firefox o Safari actualizados.', 5000); return; }
-  if (isOffline()) { toast('📵 Sin conexión a internet no hay chat de voz. Conéctate y vuelve a intentarlo.', 5000); renderVoice(); return; }
-  if (onCellular()) toast('📶 Estás usando datos móviles: el chat de voz podría no conectarse. Para hablar, usa Wi-Fi.', 6500);
+  if (isOffline()) { toast('📵 Sin conexión a internet no hay chat de voz. Conéctate a Wi-Fi o activa tus datos móviles.', 5500); renderVoice(); return; }
   audio.unlock();
   S.voiceJoining = true;
   renderVoice();
@@ -1272,9 +1334,8 @@ function renderVoicePanel() {
     ${on ? '' : '<p class="muted small">Habla con tu equipo mientras juegan. Funciona entre PC y celular.</p>'}
     <ul class="vp-list">${rows || '<li class="muted small">Todavía no hay nadie en la voz.</li>'}</ul>
     ${isOffline() ? '<p class="vp-warn">📵 Sin conexión a internet: no hay chat de voz.</p>' : ''}
-    ${!isOffline() && onCellular() ? '<p class="vp-warn">📶 Estás con datos móviles: la voz podría no conectarse. Usa Wi-Fi.</p>' : ''}
-    ${failed ? '<p class="vp-warn">⚠️ No pudimos conectar con alguien. Muchas redes de datos móviles bloquean la voz: prueben con Wi-Fi.</p>' : ''}
-    <p class="vp-net">📶 La voz necesita internet y funciona con Wi-Fi. Con datos móviles puede no conectarse.</p>
+    ${failed ? '<p class="vp-warn">⚠️ No pudimos conectar con alguien. Revisen su conexión y vuelvan a entrar a la voz.</p>' : ''}
+    <p class="vp-net">📶 La voz necesita internet: funciona con Wi-Fi o con datos móviles. Sin conexión no hay voz.</p>
     <div class="vp-actions">${on
       ? `<button type="button" class="btn btn-small" data-vact="mute">${voice.listenOnly ? '🎧 Solo escuchas' : voice.muted ? '🎙️ Activar micrófono' : '🔇 Silenciarme'}</button><button type="button" class="btn btn-small btn-ghost" data-vact="leave">Salir de la voz</button>`
       : `<button type="button" class="btn btn-small btn-go" data-vact="join">${S.voiceJoining ? 'Conectando…' : '🎙️ Unirme'}</button>`}</div>
@@ -1625,7 +1686,7 @@ function openHowto() {
     </ul>
     <h3>Chat de voz 🎙️</h3>
     <p>En la sala o durante la partida toca 🎙️ para hablar con tu equipo, desde PC o celular. Toca otra vez para silenciarte o salir (atajo: tecla M). Con audífonos se escucha mejor y sin eco.</p>
-    <p class="muted">📶 La voz necesita internet y funciona con Wi-Fi. Con datos móviles puede no conectarse; sin internet no hay voz.</p>
+    <p class="muted">📶 La voz necesita internet: funciona con Wi-Fi o con datos móviles. Sin conexión no hay voz.</p>
     <h3>Puntos seguros 🛡️</h3>
     <p>Si fallan, se llevan el premio del último punto seguro que hayan pasado. En «Todo o nada» no hay red.</p>
     <h3>Roles y comodines</h3>
@@ -1640,6 +1701,17 @@ async function openFame() {
     const list = $('#fame-list');
     if (!list) return;
     list.innerHTML = '<li class="muted">Cargando…</li>';
+    if (['day', 'week', '3m', 'all'].includes(kind)) {
+      const sub = { day: 'Dinero ganado hoy (se reinicia a medianoche, hora de México)', week: 'Semana pasada, de lunes a domingo', '3m': 'Últimos 3 meses', all: 'Desde siempre' }[kind];
+      try {
+        const rows = await fetchLeaderboard(kind, 10);
+        list.innerHTML = `<li class="muted small">${sub}. Cuenta lo que gana cada jugador en cualquier partida (sin preguntas personalizadas).</li>` + (rows.length
+          ? rows.map((r, i) => `<li class="${r.name.toLowerCase() === String(me.name).toLowerCase() ? 'me' : ''}"><span class="rank">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
+            <span class="tm"><b>${esc(r.name)}</b><small>${r.games} partida${r.games == 1 ? '' : 's'}</small></span><span class="pz">${fmtMoney(r.total)}</span></li>`).join('')
+          : '<li class="muted">Todavía nadie ha ganado dinero en este periodo. ¡Sé el primero!</li>');
+      } catch { list.innerHTML = '<li class="muted">No se pudo cargar el ranking. Inténtalo más tarde.</li>'; }
+      return;
+    }
     try {
       const rows = await fetchFame(kind);
       if (!rows.length) { list.innerHTML = '<li class="muted">Todavía no hay equipos. ¡Sé el primero!</li>'; return; }
@@ -1656,7 +1728,7 @@ async function openFame() {
     }
   };
   openModal(`<h2>🏆 Salón de la fama</h2>
-    <div class="tabs seg"><button class="on" data-k="top">Mejores</button><button data-k="recent">Recientes</button></div>
+    <div class="tabs seg fame-tabs"><button class="on" data-k="day">📅 Hoy</button><button data-k="week">Semana pasada</button><button data-k="3m">3 meses</button><button data-k="all">Global</button><button data-k="top">👥 Equipos</button><button data-k="recent">Recientes</button></div>
     <ul class="fame-list" id="fame-list"></ul>`, box => {
     box.querySelector('.tabs').addEventListener('click', e => {
       const b = e.target.closest('button');
@@ -1665,7 +1737,7 @@ async function openFame() {
       render(b.dataset.k);
     });
   });
-  render('top');
+  render('day');
 }
 
 function openCollection() {

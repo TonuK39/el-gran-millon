@@ -159,3 +159,31 @@ export async function reportQuestion(question_id, reason, note) {
   const { error } = await sb.from('question_reports').insert({ question_id, reason, note: note || null });
   if (error) throw error;
 }
+
+// Preguntas que el administrador sacó del juego desde la página de reportes.
+export async function fetchDisabledQuestions() {
+  const { data, error } = await sb.from('question_flags').select('question_id').eq('disabled', true);
+  if (error) return [];
+  return (data || []).map(r => r.question_id);
+}
+
+// ---- Ranking del día y nombres reservados ---------------------------------
+// Devuelven 'ok' | 'taken' | 'invalid' | 'limit' (o 'error' si no hay conexión).
+export async function submitScore(name, device, prize, mode) {
+  const { data, error } = await sb.rpc('submit_score', { p_name: name, p_device: device, p_prize: Math.round(prize), p_mode: mode });
+  return error ? 'error' : data;
+}
+export async function nametagStatus(name, device) {
+  const { data, error } = await sb.rpc('nametag_status', { p_name: name, p_device: device });
+  return error ? 'error' : data; // 'free' | 'mine' | 'taken'
+}
+export async function claimNametag(name, device) {
+  const { data, error } = await sb.rpc('claim_nametag', { p_name: name, p_device: device });
+  return error ? 'error' : data;
+}
+// period: 'day' | 'week' | '3m' | 'all'
+export async function fetchLeaderboard(period = 'day', limit = 10) {
+  const { data, error } = await sb.rpc('leaderboard', { p_period: period, p_limit: limit });
+  if (error) throw error;
+  return data || [];
+}

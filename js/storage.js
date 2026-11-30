@@ -95,6 +95,17 @@ export function addSeen(ids) {
   safeSet(SEEN_KEY, JSON.stringify(seen));
 }
 
+// ---- Identidad del dispositivo (para reservar tu nombre en el ranking) --
+// localStorage: la comparten todas las pestañas del mismo navegador.
+export function deviceId() {
+  let id = safeGet('egm.device');
+  if (!id || id.length < 16) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '');
+    safeSet('egm.device', id);
+  }
+  return id;
+}
+
 // ---- Identidad por pestaña ---------------------------------------------
 // sessionStorage: cada pestaña es un jugador distinto, y recargar conserva la identidad.
 export function myId() {
