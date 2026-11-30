@@ -1,5 +1,5 @@
 // Perfil local del jugador: nombre, avatar, ajustes, progreso, desbloqueos y preguntas ya vistas.
-import { AVATAR, THEMES, ROLES, HAT_UNLOCKS } from './config.js';
+import { AVATAR, THEMES, ROLES, HAT_UNLOCKS, SHOP } from './config.js';
 
 const KEY = 'egm.profile.v1';
 const SEEN_KEY = 'egm.seen.v1';
@@ -13,7 +13,9 @@ const rnd = n => Math.floor(Math.random() * n);
 function defaults() {
   return {
     name: '',
-    avatar: { color: rnd(AVATAR.colors.length), eyes: rnd(4), mouth: rnd(4), hat: rnd(4) },
+    avatar: { color: rnd(AVATAR.colors.length), eyes: rnd(4), mouth: rnd(4), hat: rnd(3), acc: 0 },
+    wallet: 0,   // dinero para la tienda
+    owned: [],   // cosas compradas: 'hat:gorro', 'acc:mono'…
     theme: 'gala',
     role: null,
     settings: { music: 0.6, sfx: 0.8, quality: 'auto', reduceMotion: false },
@@ -26,12 +28,20 @@ export const profile = (() => {
   try {
     const saved = JSON.parse(safeGet(KEY) || 'null');
     if (saved && typeof saved === 'object') {
-      return {
+      const p = {
         ...base, ...saved,
-        avatar: { ...base.avatar, ...(saved.avatar || {}) },
+        avatar: { ...base.avatar, acc: 0, ...(saved.avatar || {}) },
         settings: { ...base.settings, ...(saved.settings || {}) },
         stats: { ...base.stats, ...(saved.stats || {}) },
+        owned: Array.isArray(saved.owned) ? saved.owned : [],
       };
+      // Perfiles de antes de la tienda: el monedero arranca con todo lo ganado y conservan el sombrero que traían puesto.
+      if (typeof saved.wallet !== 'number') {
+        p.wallet = p.stats.total || 0;
+        const h = AVATAR.hats[p.avatar.hat];
+        if (SHOP.hat[h] && !p.owned.includes('hat:' + h)) p.owned.push('hat:' + h);
+      }
+      return p;
     }
   } catch { /* perfil dañado: se usa el por defecto */ }
   return base;
@@ -44,8 +54,26 @@ export function isThemeUnlocked(id, p = profile) { const t = THEMES[id]; return 
 export function isRoleUnlocked(id, p = profile) { const r = ROLES[id]; return !!r && (!r.unlock || r.unlock.test(p)); }
 export function isHatUnlocked(idx, p = profile) {
   const id = AVATAR.hats[idx];
+  if (!id) return false;
   const u = HAT_UNLOCKS[id];
-  return !u || u.test(p);
+  if (u && u.test(p)) return true;          // ganado con un logro
+  if (SHOP.hat[id]) return p.owned.includes('hat:' + id); // de la tienda
+  return !u;                                 // gratis
+}
+export function isAccUnlocked(idx, p = profile) {
+  const id = AVATAR.accs[idx];
+  if (!id) return false;
+  return !SHOP.acc[id] || p.owned.includes('acc:' + id);
+}
+// Compra en la tienda. Devuelve true si se compró.
+export function buyItem(kind, id) {
+  const price = SHOP[kind] && SHOP[kind][id];
+  const key = kind + ':' + id;
+  if (!price || profile.owned.includes(key) || profile.wallet < price) return false;
+  profile.wallet -= price;
+  profile.owned.push(key);
+  saveProfile();
+  return true;
 }
 
 function unlockSnapshot(p) {
@@ -66,6 +94,7 @@ export function recordGame({ level, len, prize, won, walked, correct, teamSize }
   if (walked) s.walks += 1;
   s.correct += correct;
   s.total += prize;
+  profile.wallet = (profile.wallet || 0) + Math.max(0, prize | 0);
   s.bestLevel = Math.max(s.bestLevel, level);
   s.bestFrac = Math.max(s.bestFrac, len ? level / len : 0);
   s.bestPrize = Math.max(s.bestPrize, prize);

@@ -1,9 +1,9 @@
 // El Gran Millón · interfaz y flujo de la aplicación.
 import {
-  CATEGORIES, CAT_BY_ID, ROLES, BASE_ROLES, THEMES, AVATAR, HAT_UNLOCKS, REACTIONS, QUICK_PHRASES, MAX_PLAYERS,
+  CATEGORIES, CAT_BY_ID, ROLES, BASE_ROLES, THEMES, AVATAR, HAT_UNLOCKS, SHOP, REACTIONS, QUICK_PHRASES, MAX_PLAYERS,
   TIME_OPTIONS, DIFFICULTIES, SAFE_MODES, LADDERS, safeLevels, fmtMoney, randomTeamName,
 } from './config.js';
-import { profile, saveProfile, isThemeUnlocked, isRoleUnlocked, isHatUnlocked, recordGame, getSeen, addSeen, myId, deviceId } from './storage.js';
+import { profile, saveProfile, isThemeUnlocked, isRoleUnlocked, isHatUnlocked, recordGame, getSeen, addSeen, myId, deviceId, isAccUnlocked, buyItem } from './storage.js';
 import { Bank, parseCustom, CUSTOM_MAX } from './questions.js';
 import { Room, newCode, cleanCode, findPublicRooms, LobbyAd, submitFame, fetchFame, fameRank, reportQuestion, submitScore, fetchLeaderboard, nametagStatus } from './net.js';
 import { Engine, defaultSettings, newRoomState } from './engine.js';
@@ -70,7 +70,7 @@ function centerMsg(big, small = '', cls = '', ms = 1700) {
 }
 const thumbCache = new Map();
 function thumb(av, size = 96) {
-  const key = `${av?.color}.${av?.eyes}.${av?.mouth}.${av?.hat}.${size}`;
+  const key = `${av?.color}.${av?.eyes}.${av?.mouth}.${av?.hat}.${av?.acc | 0}.${size}`;
   if (thumbCache.has(key)) return thumbCache.get(key);
   let url = '';
   try { url = studio ? studio.thumb(av, size) : ''; } catch (e) { console.warn(e); }
@@ -118,7 +118,9 @@ const AM_ROWS = [
   { key: 'eyes', label: 'Ojos', icon: '👀', names: AVATAR.eyeNames },
   { key: 'mouth', label: 'Boca', icon: '👄', names: AVATAR.mouthNames },
   { key: 'hat', label: 'Sombrero', icon: '🎩', names: AVATAR.hatNames },
+  { key: 'acc', label: 'Accesorio', icon: '🎀', names: AVATAR.accNames },
 ];
+const isOptUnlocked = (key, v) => key === 'hat' ? isHatUnlocked(v) : key === 'acc' ? isAccUnlocked(v) : true;
 const npcs = Array.from({ length: 3 }, (_, i) => ({
   id: 'npc' + i, name: FUN_NAMES[(i * 5 + 3) % FUN_NAMES.length],
   av: { color: (i * 4 + 2) % 12, eyes: (i * 2 + 1) % 6, mouth: i % 6, hat: (i + 1) % 4 },
@@ -183,10 +185,10 @@ function initHome() {
     const key = b.dataset.key;
     const row = AM_ROWS.find(r => r.key === key);
     const n = row.names.length;
-    let v = profile.avatar[key];
+    let v = profile.avatar[key] | 0;
     for (let k = 0; k < n; k++) {
       v = (v + Number(b.dataset.d) + n) % n;
-      if (key !== 'hat' || isHatUnlocked(v)) break;
+      if (isOptUnlocked(key, v)) break;
     }
     profile.avatar[key] = v;
     saveProfile();
@@ -198,7 +200,8 @@ function initHome() {
   $('#avatar-random').addEventListener('click', () => {
     const r = n => Math.floor(Math.random() * n);
     const hats = AVATAR.hats.map((_, i) => i).filter(i => isHatUnlocked(i));
-    profile.avatar = { color: r(12), eyes: r(6), mouth: r(6), hat: hats[r(hats.length)] };
+    const accs = AVATAR.accs.map((_, i) => i).filter(i => isAccUnlocked(i));
+    profile.avatar = { color: r(12), eyes: r(6), mouth: r(6), hat: hats[r(hats.length)], acc: accs[r(accs.length)] };
     saveProfile(); syncAvatarLabels(); setHomePlayers();
     audio.sfx('react');
     S.previewAnim = 'dance'; S.previewUntil = performance.now() + 1400;
@@ -236,7 +239,7 @@ function initHome() {
 
 function syncAvatarLabels(key) {
   const row = AM_ROWS.find(r => r.key === key);
-  $('#am-caption').textContent = row ? `${row.icon} ${row.label}: ${row.names[profile.avatar[key] % row.names.length]}` : 'Usa las flechas para personalizar';
+  $('#am-caption').textContent = row ? `${row.icon} ${row.label}: ${row.names[(profile.avatar[key] | 0) % row.names.length]}` : 'Usa las flechas para personalizar';
 }
 
 function setHomePlayers() {
@@ -1716,7 +1719,7 @@ function initModals() {
     if (!b) return;
     audio.unlock();
     audio.sfx('click');
-    ({ howto: openHowto, fame: openFame, collection: openCollection, settings: openSettings })[b.dataset.open]?.();
+    ({ howto: openHowto, fame: openFame, collection: openCollection, settings: openSettings, shop: openShop })[b.dataset.open]?.();
   });
 }
 
@@ -1787,6 +1790,28 @@ async function openFame() {
   render('day');
 }
 
+// Tarjetas de la tienda: sombreros y accesorios, con una vista de tu personaje usándolos.
+function shopHtml() {
+  const card = (kind, i, name, id) => {
+    const owned = kind === 'hat' ? isHatUnlocked(i) : isAccUnlocked(i);
+    const price = SHOP[kind][id];
+    const lock = kind === 'hat' && HAT_UNLOCKS[id];
+    const on = (profile.avatar[kind] | 0) === i;
+    const status = on ? '✓ Puesto' : owned ? 'Tuyo · toca para usar' : `${fmtMoney(price)}${lock ? ` <i>o ${esc(lock.text.toLowerCase())}</i>` : ''}`;
+    const can = owned || profile.wallet >= price;
+    return `<button class="shop-item ${owned ? 'owned' : ''} ${on ? 'on' : ''} ${can ? '' : 'poor'}" data-item="${kind}:${i}">
+      ${imgThumb({ ...profile.avatar, [kind]: i }, name, 96)}<b>${esc(name)}</b><small>${status}</small></button>`;
+  };
+  const hats = AVATAR.hats.map((id, i) => [id, i]).filter(([id]) => SHOP.hat[id]).map(([id, i]) => card('hat', i, AVATAR.hatNames[i], id));
+  const accs = AVATAR.accs.map((id, i) => [id, i]).filter(([id]) => SHOP.acc[id]).map(([id, i]) => card('acc', i, AVATAR.accNames[i], id));
+  return [...accs, ...hats].join('');
+}
+
+function openShop() {
+  openCollection();
+  setTimeout(() => { const h = $('#shop'); if (h) h.scrollIntoView({ block: 'start' }); }, 50);
+}
+
 function openCollection() {
   const s = profile.stats;
   const stat = (v, l) => `<div class="stat"><b>${v}</b>${l}</div>`;
@@ -1805,13 +1830,30 @@ function openCollection() {
       const ok = !r.unlock || r.unlock.test(profile);
       return `<div class="unl ${ok ? '' : 'locked'}"><b>${r.icon} ${r.name}</b><small>${ok ? r.power + ': ' + r.desc : '🔒 ' + r.unlock.text}</small></div>`;
     }).join('')}</div>
-    <h3>Sombreros</h3>
-    <div class="grid-unlock">${AVATAR.hats.map((h, i) => {
-      if (i === 0) return '';
-      const u = HAT_UNLOCKS[h];
-      const ok = isHatUnlocked(i);
-      return `<div class="unl ${ok ? '' : 'locked'}"><b>${AVATAR.hatNames[i]}</b><small>${ok ? 'Disponible' : '🔒 ' + u.text}</small></div>`;
-    }).join('')}</div>`, box => {
+    <h3 id="shop">🛍️ Tienda <span class="wallet" id="wallet">Monedero: <b>${fmtMoney(profile.wallet)}</b></span></h3>
+    <p class="muted small">Gasta aquí el dinero que ganas en las partidas. Toca algo que ya tengas para ponértelo.</p>
+    <div class="shop" id="shop-grid">${shopHtml()}</div>`, box => {
+    $('#shop-grid', box).addEventListener('click', e => {
+      const b = e.target.closest('[data-item]');
+      if (!b) return;
+      const [kind, idx] = b.dataset.item.split(':');
+      const i = Number(idx);
+      const id = kind === 'hat' ? AVATAR.hats[i] : AVATAR.accs[i];
+      const owned = kind === 'hat' ? isHatUnlocked(i) : isAccUnlocked(i);
+      if (!owned) {
+        const price = SHOP[kind][id];
+        if (profile.wallet < price) { toast(`Te faltan ${fmtMoney(price - profile.wallet)} para comprarlo. ¡Sigue jugando!`); audio.sfx('wrong'); return; }
+        if (!buyItem(kind, id)) return;
+        audio.sfx('coin');
+        toast(`🛍️ ¡Compraste ${kind === 'hat' ? AVATAR.hatNames[i] : AVATAR.accNames[i]}!`);
+      }
+      profile.avatar[kind] = profile.avatar[kind] === i && owned ? 0 : i; // tocar lo que traes puesto te lo quita
+      me.av = { ...profile.avatar };
+      saveProfile();
+      $('#shop-grid', box).innerHTML = shopHtml();
+      $('#wallet', box).innerHTML = `Monedero: <b>${fmtMoney(profile.wallet)}</b>`;
+      if (S.screen === 'home') { setHomePlayers(); syncAvatarLabels(kind); }
+    });
     $('#col-themes', box).addEventListener('click', e => {
       const b = e.target.closest('[data-theme]');
       if (!b || b.disabled) return;

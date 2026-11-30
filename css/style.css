@@ -601,6 +601,18 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .ob-head .over-title { font-size: clamp(1.4rem, 4vw, 1.9rem); }
 .ob-head .over-prize { margin: 0; font-size: clamp(1.8rem, 6vw, 2.7rem); white-space: nowrap; }
 .over-box > .over-sub { margin: 6px 0; }
+.wallet { float: right; font-size: 0.9rem; color: var(--gold); }
+.shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.shop-item { display: grid; justify-items: center; gap: 2px; padding: 8px 6px; border-radius: 14px; background: var(--card-2); border: 2px solid transparent; color: inherit; font: inherit; cursor: pointer; text-align: center; }
+.shop-item img { width: 72px; height: 72px; border-radius: 50%; border: 3px solid; background: rgba(255, 255, 255, 0.06); }
+.shop-item b { font-size: 0.9rem; }
+.shop-item small { color: var(--gold); font-weight: 800; font-size: 0.75rem; }
+.shop-item small i { display: block; color: var(--muted); font-style: normal; font-weight: 700; }
+.shop-item.owned small { color: var(--muted); }
+.shop-item.on { border-color: var(--gold); }
+.shop-item.on small { color: var(--good, #5fd38d); }
+.shop-item.poor { opacity: 0.6; }
+.shop-item:hover { transform: translateY(-1px); }
 body.spectating::after { content: '👀 Espectador'; position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 60; padding: 4px 12px; border-radius: 99px; background: rgba(0, 0, 0, 0.6); color: #fff; font-weight: 800; font-size: 0.85rem; pointer-events: none; }
 .awards { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 4px 0 8px; }
 .award { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 12px; background: var(--card-2); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); animation: zoom-in2 0.5s ease-out both; text-align: left; }
