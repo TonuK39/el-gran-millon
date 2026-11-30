@@ -26,6 +26,10 @@ export const CATEGORIES = [
   { id: 'art', name: 'Arte y literatura', icon: '🎨' },
   { id: 'com', name: 'Comida y bebida', icon: '🍕' },
   { id: 'lat', name: 'Latinoamérica', icon: '🌮' },
+  { id: 'ani', name: 'Animales', icon: '🐾' },
+  { id: 'mit', name: 'Mitología', icon: '🏺' },
+  { id: 'anm', name: 'Anime y cómics', icon: '🎌' },
+  { id: 'mex', name: 'México', icon: '🌵' },
 ];
 export const CAT_BY_ID = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
 
@@ -102,8 +106,18 @@ export const AVATAR = {
   eyeNames: ['Normales', 'Felices', 'Sorpresa', 'Dormilón', 'Guiño', 'Lentes'],
   mouths: ['sonrisa', 'abierta', 'neutra', 'lengua', 'dientes', 'o'],
   mouthNames: ['Sonrisa', 'Carcajada', 'Seria', 'Lengua', 'Dientes', 'Asombro'],
-  hats: ['ninguno', 'fiesta', 'gorra', 'gorro', 'chistera', 'auriculares', 'mago', 'corona'],
-  hatNames: ['Sin sombrero', 'Fiesta', 'Gorra', 'Gorro', 'Chistera', 'Audífonos', 'Mago', 'Corona'],
+  // Agregar siempre al final: el índice se guarda en los perfiles.
+  hats: ['ninguno', 'fiesta', 'gorra', 'gorro', 'chistera', 'auriculares', 'mago', 'corona', 'vaquero', 'vikingo'],
+  hatNames: ['Sin sombrero', 'Fiesta', 'Gorra', 'Gorro', 'Chistera', 'Audífonos', 'Mago', 'Corona', 'Vaquero', 'Casco vikingo'],
+  accs: ['ninguno', 'mono', 'bufanda', 'collar'],
+  accNames: ['Sin accesorio', 'Moño', 'Bufanda', 'Cadena de oro'],
+};
+
+// Tienda: se paga con el dinero ganado en las partidas (monedero del jugador).
+// Lo que no está aquí es gratis. Algunos sombreros también se ganan con logros (HAT_UNLOCKS).
+export const SHOP = {
+  hat: { gorro: 25000, auriculares: 50000, vaquero: 75000, chistera: 100000, vikingo: 150000, mago: 250000, corona: 1000000 },
+  acc: { mono: 20000, bufanda: 40000, collar: 300000 },
 };
 
 export const HAT_UNLOCKS = {

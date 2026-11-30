@@ -16,7 +16,7 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 export function defaultSettings() {
   return {
     team: '', cats: CATEGORIES.map(c => c.id), len: 15, time: 30, diff: 'normal', safe: 'clasico',
-    theme: 'gala', pub: false, customMode: 'off', customCount: 0, mode: 'coop',
+    theme: 'gala', pub: false, customMode: 'off', customCount: 0, mode: 'coop', img: true,
   };
 }
 
@@ -152,11 +152,13 @@ export class Engine {
     const s = this.state;
     if (!s) return;
     for (const p of s.players) {
-      const m = members.find(x => x.id === p.id);
+      const m = members.find(x => x.id === p.id && !x.spec);
       if (m) { p.name = m.name; p.av = m.av; p.online = true; } else p.online = false;
     }
+    // Espectadores: miran la partida y escuchan la voz, pero no cuentan como jugadores.
+    s.specs = members.filter(m => m.spec).slice(0, 20).map(m => ({ id: m.id, name: m.name }));
     for (const m of members) {
-      if (s.players.some(p => p.id === m.id)) continue;
+      if (m.spec || s.players.some(p => p.id === m.id)) continue;
       if (this.banned.has(m.id)) { this.send('kick', { id: m.id, reason: 'kick' }); continue; }
       if (s.players.filter(p => p.online).length >= MAX_PLAYERS) { this.send('kick', { id: m.id, reason: 'full' }); continue; }
       s.players.push({ id: m.id, name: m.name, av: m.av, role: null, online: true });
@@ -203,6 +205,13 @@ export class Engine {
         s.players = s.players.filter(x => x.online);
         this.t = { phaseEnd: 0, deadline: 0, finalAt: 0, total: 0, remainAtLock: 0 };
         break;
+      case 'rematch': // Revancha en un toque: misma sala y mismos ajustes, sin pasar por la sala de espera.
+        if (!isHost || s.phase !== 'over') return null;
+        s.phase = 'lobby'; s.game = null;
+        s.players = s.players.filter(x => x.online);
+        this.t = { phaseEnd: 0, deadline: 0, finalAt: 0, total: 0, remainAtLock: 0 };
+        err = this.start();
+        break;
       case 'kick': if (!isHost) return null; this.kick(a.id); break;
       default: return null;
     }
@@ -220,6 +229,7 @@ export class Engine {
     if (['clasico', 'uno', 'ninguno'].includes(patch.safe)) st.safe = patch.safe;
     if (THEMES[patch.theme]) st.theme = patch.theme;
     if (typeof patch.pub === 'boolean') st.pub = patch.pub;
+    if (typeof patch.img === 'boolean') st.img = patch.img;
     if (['coop', 'comp'].includes(patch.mode)) st.mode = patch.mode;
     if (['off', 'mix', 'only'].includes(patch.customMode)) st.customMode = this.custom.list.length ? patch.customMode : 'off';
   }
@@ -267,6 +277,12 @@ export class Engine {
     if (st.customMode === 'only') return this.bank.pick({ cats: [], d, used: this.used, seenCount, lastCat: null, pool: customPool });
     if (st.customMode === 'mix' && customPool.length && Math.random() < 0.4) {
       const it = this.bank.pick({ cats: [], d, used: this.used, seenCount, lastCat: null, pool: customPool });
+      if (it) return it;
+    }
+    // Preguntas con imagen (emojis): una de cada cinco, más o menos, si el anfitrión las dejó activas.
+    if (st.img !== false && g.lastCat !== 'img' && Math.random() < 0.2) {
+      const imgPool = this.bank.imgItems.filter(x => !this.used.has(x.id));
+      const it = imgPool.length && this.bank.pick({ cats: [], d, used: this.used, seenCount, lastCat: null, pool: imgPool });
       if (it) return it;
     }
     let it = this.bank.pick({ cats: st.cats, d, used: this.used, seenCount, lastCat: g.lastCat });
@@ -353,10 +369,17 @@ export class Engine {
     const final = !(g.picked != null && g.picked !== this.answer && g.dbl);
     if (final) {
       g.ps = g.ps || {};
+      const voters = Object.values(g.votes).filter(v => v.o !== 4);
+      const okCount = voters.filter(v => v.o === this.answer).length;
       for (const [pid, v] of Object.entries(g.votes)) {
-        const st = g.ps[pid] || (g.ps[pid] = { ok: 0, n: 0 });
+        const st = g.ps[pid] || (g.ps[pid] = { ok: 0, n: 0, ms: 0, lone: 0 });
         st.n++;
-        if (v.o === this.answer) st.ok++;
+        if (v.o === this.answer) {
+          st.ok++;
+          // Para los premios del final: tiempo de respuesta y si fue el único que acertó.
+          st.ms = (st.ms || 0) + Math.max(0, v.t - (this.t.votingStart || v.t));
+          if (okCount === 1 && voters.length >= 2) st.lone = (st.lone || 0) + 1;
+        }
       }
     }
     if (g.picked != null && g.picked === this.answer) {

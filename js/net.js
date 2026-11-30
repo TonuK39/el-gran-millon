@@ -17,7 +17,7 @@ export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g
 const EVENTS = ['hello', 'state', 'custom', 'act', 'chat', 'react', 'kick', 'say', 'rtc'];
 
 export class Room {
-  constructor(code, me, { onMembers, onMessage, onStatus }) {
+  constructor(code, me, { onMembers, onMessage, onStatus, spec = false }) {
     this.code = code;
     this.me = me; // {id, name, av}
     this.joinedAt = Date.now();
@@ -27,7 +27,8 @@ export class Room {
     this.members = [];
     this.channel = null;
     this.closed = false;
-    this.meta = { voice: false, muted: false }; // estado del chat de voz, visible para todos por presencia
+    // Estado del chat de voz y si soy espectador (mira y escucha, no juega ni habla), visible por presencia.
+    this.meta = { voice: false, muted: false, spec: !!spec };
   }
 
   presencePayload() {
@@ -53,7 +54,7 @@ export class Room {
           const metas = st[key];
           if (!metas || !metas.length) continue;
           const m = metas[metas.length - 1];
-          if (m && m.id) list.push({ id: m.id, name: m.name, av: m.av, joinedAt: m.joinedAt || 0, voice: !!m.voice, muted: !!m.muted });
+          if (m && m.id) list.push({ id: m.id, name: m.name, av: m.av, joinedAt: m.joinedAt || 0, voice: !!m.voice, muted: !!m.muted, spec: !!m.spec });
         }
         list.sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
         this.members = list;
@@ -158,4 +159,32 @@ export async function fameRank(prize) {
 export async function reportQuestion(question_id, reason, note) {
   const { error } = await sb.from('question_reports').insert({ question_id, reason, note: note || null });
   if (error) throw error;
+}
+
+// Preguntas que el administrador sacó del juego desde la página de reportes.
+export async function fetchDisabledQuestions() {
+  const { data, error } = await sb.from('question_flags').select('question_id').eq('disabled', true);
+  if (error) return [];
+  return (data || []).map(r => r.question_id);
+}
+
+// ---- Ranking del día y nombres reservados ---------------------------------
+// Devuelven 'ok' | 'taken' | 'invalid' | 'limit' (o 'error' si no hay conexión).
+export async function submitScore(name, device, prize, mode) {
+  const { data, error } = await sb.rpc('submit_score', { p_name: name, p_device: device, p_prize: Math.round(prize), p_mode: mode });
+  return error ? 'error' : data;
+}
+export async function nametagStatus(name, device) {
+  const { data, error } = await sb.rpc('nametag_status', { p_name: name, p_device: device });
+  return error ? 'error' : data; // 'free' | 'mine' | 'taken'
+}
+export async function claimNametag(name, device) {
+  const { data, error } = await sb.rpc('claim_nametag', { p_name: name, p_device: device });
+  return error ? 'error' : data;
+}
+// period: 'day' | 'week' | '3m' | 'all'
+export async function fetchLeaderboard(period = 'day', limit = 10) {
+  const { data, error } = await sb.rpc('leaderboard', { p_period: period, p_limit: limit });
+  if (error) throw error;
+  return data || [];
 }

@@ -237,7 +237,7 @@ const RANK_SLOTS = [
   { x: 5.0, z: 0.15, extra: 0 },
 ];
 const COL_OK = new THREE.Color(0x3ddc84), COL_BAD = new THREE.Color(0xff3b4e), COL_GOLD = new THREE.Color(0xffc93c), COL_WAIT = new THREE.Color(0xffa21f), WHITE = new THREE.Color(0xffffff);
-const avKey = av => { const a = av || {}; return `${a.color}.${a.eyes}.${a.mouth}.${a.hat}`; };
+const avKey = av => { const a = av || {}; return `${a.color}.${a.eyes}.${a.mouth}.${a.hat}.${a.acc | 0}`; };
 
 export class Stage {
   constructor(el, { quality = 'auto' } = {}) {

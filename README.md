@@ -34,7 +34,7 @@ Hay 4 estilos visuales: **Gala neón** viene de serie; **Juguetería**, **Arcade
 
 ## Banco de preguntas
 
-`data/q/*.json` reúne 1020 preguntas en español en 12 temas, con 85 por tema repartidas en 5 niveles de dificultad. El juego recuerda en cada navegador qué preguntas ya viste y prioriza las que el equipo no ha visto.
+`data/q/*.json` reúne 2240 preguntas en español en 16 temas (140 por tema, repartidas en 5 niveles de dificultad), más 75 preguntas de «Adivina con emojis» en `img.json` que el anfitrión puede activar o desactivar. Las preguntas que se sacan del juego desde `admin.html` (página privada con clave) dejan de salir al instante. El juego recuerda en cada navegador qué preguntas ya viste y prioriza las que el equipo no ha visto.
 
 Para validar después de editar:
 

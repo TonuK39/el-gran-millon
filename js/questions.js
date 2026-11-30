@@ -10,6 +10,7 @@ const shuffle = arr => {
 export class Bank {
   constructor() {
     this.items = []; // {id, cat, d, text, correct, wrong:[3]}
+    this.imgItems = []; // preguntas con imagen (data/q/img.json): además llevan img {e} o {svg}
     this.byId = new Map();
     this.loaded = false;
     this.loading = null;
@@ -18,7 +19,17 @@ export class Bank {
   load() {
     if (this.loading) return this.loading;
     const base = new URL('../data/q/', import.meta.url);
-    this.loading = Promise.all(CATEGORIES.map(async c => {
+    const loadImg = fetch(new URL('img.json', base)).then(r => r.ok ? r.json() : null).then(data => {
+      (data && data.q || []).forEach((q, i) => {
+        const im = q[6] || {};
+        const img = typeof im.e === 'string' ? { e: im.e } : typeof im.svg === 'string' ? { svg: im.svg } : null;
+        if (!img) return;
+        const item = { id: `img${i}`, cat: 'img', d: q[0], text: q[1], correct: q[2], wrong: [q[3], q[4], q[5]], img };
+        this.imgItems.push(item);
+        this.byId.set(item.id, item);
+      });
+    }).catch(() => {});
+    this.loading = Promise.all([loadImg, ...CATEGORIES.map(async c => {
       try {
         const res = await fetch(new URL(`${c.id}.json`, base));
         if (!res.ok) return;
@@ -29,7 +40,15 @@ export class Bank {
           this.byId.set(item.id, item);
         });
       } catch (e) { console.warn('No se pudo cargar el tema', c.id, e); }
-    })).then(() => { this.loaded = true; return this; });
+    })]).then(async () => {
+      // Quita las preguntas que se sacaron del juego desde la página de reportes.
+      try {
+        const { fetchDisabledQuestions } = await import('./net.js');
+        const off = new Set(await fetchDisabledQuestions());
+        if (off.size) { this.items = this.items.filter(q => !off.has(q.id)); this.imgItems = this.imgItems.filter(q => !off.has(q.id)); }
+      } catch { /* sin conexión: se usan todas */ }
+      this.loaded = true; return this;
+    });
     return this.loading;
   }
 
@@ -63,7 +82,7 @@ export class Bank {
 export function toPlayable(item) {
   const opts = shuffle([item.correct, ...item.wrong]);
   return {
-    q: { id: item.id, text: item.text, opts, cat: item.cat, d: item.d, custom: item.id.startsWith('cus') },
+    q: { id: item.id, text: item.text, opts, cat: item.cat, d: item.d, custom: item.id.startsWith('cus'), ...(item.img ? { img: item.img } : {}) },
     answer: opts.indexOf(item.correct),
   };
 }

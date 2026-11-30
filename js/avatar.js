@@ -42,9 +42,10 @@ function normCfg(cfg) {
     eyes: wrapIdx(c.eyes, AVATAR.eyes.length),
     mouth: wrapIdx(c.mouth, AVATAR.mouths.length),
     hat: wrapIdx(c.hat, AVATAR.hats.length),
+    acc: wrapIdx(c.acc, AVATAR.accs.length),
   };
 }
-const cfgKey = c => `${c.color}.${c.eyes}.${c.mouth}.${c.hat}`;
+const cfgKey = c => `${c.color}.${c.eyes}.${c.mouth}.${c.hat}.${c.acc}`;
 
 // ---------- geometrías compartidas (caché a nivel de módulo; nunca se liberan) ----------
 const GEO = new Map();
@@ -282,6 +283,15 @@ function materialSet(ci) {
     gemG: () => std({ color: '#21d07a', roughness: 0.15, emissive: '#004a22', emissiveIntensity: 0.4 }),
     phones: () => std({ color: '#2b2d42', roughness: 0.5 }),
     phoneCap: () => std({ color: '#f4f4f4', roughness: 0.5 }),
+    cowboy: () => std({ color: '#9a5b2a', roughness: 0.75 }),
+    cowboyDouble: () => std({ color: '#9a5b2a', roughness: 0.75, side: THREE.DoubleSide }),
+    cowboyBand: () => std({ color: '#3d2314', roughness: 0.6 }),
+    helmet: () => std({ color: '#9aa3ad', metalness: 0.55, roughness: 0.35 }),
+    helmetRim: () => std({ color: '#c98b2b', metalness: 0.5, roughness: 0.35 }),
+    horn: () => std({ color: '#f3e7c9', roughness: 0.55 }),
+    bow: () => std({ color: '#e63946', roughness: 0.5 }),
+    bowKnot: () => std({ color: '#a4161a', roughness: 0.5 }),
+    scarf: () => std({ color: accent.clone().lerp(WHITE, 0.15), vertexColors: true, roughness: 0.85 }),
   };
   const get = k => made[k] || (made[k] = defs[k]());
   return { get, list, dark };
@@ -613,6 +623,104 @@ function buildHat(kind, M) {
       }
       break;
     }
+    case 'vaquero': {
+      piv.rotation.set(-0.06, 0, 0.1);
+      const B = 0.42;
+      const brim = mesh(geo('cowBrim', () => {
+        const b = new THREE.CylinderGeometry(0.82, 0.82, 0.03, 26, 1);
+        const p = b.attributes.position;   // ala levantada a los lados, como sombrero vaquero
+        for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, p.getY(i) + 0.42 * Math.max(0, Math.abs(x) - 0.38) ** 1.6 - 0.05 * Math.max(0, z) ** 2); }
+        b.computeVertexNormals();
+        return b;
+      }), M.get('cowboyDouble'));
+      brim.position.y = B;
+      piv.add(brim);
+      const crown = mesh(geo('cowCrown', () => {
+        const c = new THREE.CylinderGeometry(0.36, 0.42, 0.42, 16, 2);
+        const p = c.attributes.position;   // abolladura arriba al centro
+        for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.2) p.setY(i, p.getY(i) - 0.08 * (1 - Math.abs(p.getX(i)) / 0.36));
+        c.computeVertexNormals();
+        return c;
+      }), M.get('cowboy'));
+      crown.position.y = B + 0.22;
+      piv.add(crown);
+      const band = mesh(geo('cowBand', () => new THREE.CylinderGeometry(0.405, 0.415, 0.07, 16)), M.get('cowboyBand'));
+      band.position.y = B + 0.06;
+      piv.add(band);
+      break;
+    }
+    case 'vikingo': {
+      piv.rotation.x = -0.04;
+      piv.add(mesh(geo('vikDome', () => new THREE.SphereGeometry(0.61, 16, 8, 0, TAU, 0, 1.25)), M.get('helmet')));
+      const rim = mesh(geo('vikRim', () => new THREE.TorusGeometry(0.585, 0.05, 6, 26).rotateX(PI / 2)), M.get('helmetRim'));
+      rim.position.y = 0.19;
+      piv.add(rim);
+      const ridge = mesh(geo('vikRidge', () => new THREE.TorusGeometry(0.61, 0.035, 5, 20, PI)), M.get('helmetRim'));
+      ridge.rotation.y = PI / 2;
+      piv.add(ridge);
+      for (const side of [-1, 1]) {
+        const horn = mesh(geo('vikHorn', () => {
+          const c = new THREE.ConeGeometry(0.11, 0.5, 9, 6);
+          const p = c.attributes.position;   // cuerno curvado hacia arriba
+          for (let i = 0; i < p.count; i++) { const h = (p.getY(i) + 0.25) / 0.5; p.setX(i, p.getX(i) - 0.16 * h * h); }
+          c.computeVertexNormals();
+          return c;
+        }), M.get('horn'));
+        horn.position.set(side * 0.6, 0.38, 0);
+        horn.rotation.z = side * -1.15;
+        horn.scale.x = side;
+        piv.add(horn);
+      }
+      break;
+    }
+    default: break;
+  }
+  return g;
+}
+
+// ---------- accesorios del cuello (en coordenadas de la cadera) ----------
+function buildAcc(kind, M) {
+  const g = new THREE.Group();
+  const Y = TORSO_H - 0.05;
+  const zFront = TORSO_RT + 0.02;
+  switch (kind) {
+    case 'mono': {
+      const knot = mesh(unitIco(), M.get('bowKnot'));
+      knot.scale.set(0.055, 0.05, 0.04);
+      knot.position.set(0, Y - 0.02, zFront + 0.03);
+      g.add(knot);
+      for (const side of [-1, 1]) {
+        const w = mesh(geo('bowWing', () => new THREE.ConeGeometry(0.085, 0.17, 4).rotateZ(PI / 2)), M.get('bow'));
+        w.position.set(side * 0.1, Y - 0.02, zFront + 0.02);
+        w.scale.set(side, 1, 0.45);
+        g.add(w);
+      }
+      break;
+    }
+    case 'bufanda': {
+      const ring = mesh(geo('scarfRing', () => {
+        const t = new THREE.TorusGeometry(TORSO_RT + 0.01, 0.085, 7, 26);
+        t.rotateX(PI / 2);
+        return shadeFaces(t, c => (Math.floor((c.y + 0.1) * 30) % 2 ? 0.84 : 1));
+      }), M.get('scarf'));
+      ring.position.y = Y;
+      g.add(ring);
+      const tail = mesh(geo('scarfTail', () => shadeFaces(new THREE.BoxGeometry(0.15, 0.42, 0.05, 1, 5, 1), c => (Math.floor((c.y + 0.3) * 12) % 2 ? 0.84 : 1))), M.get('scarf'));
+      tail.position.set(0.16, Y - 0.24, zFront + 0.07);
+      tail.rotation.set(-0.18, 0, 0.1);
+      g.add(tail);
+      break;
+    }
+    case 'collar': {
+      const chain = mesh(geo('chain', () => new THREE.TorusGeometry(TORSO_RT + 0.015, 0.024, 5, 30).rotateX(PI / 2 - 0.35)), M.get('gold'));
+      chain.position.set(0, Y - 0.05, 0.02);
+      g.add(chain);
+      const coin = mesh(geo('chainCoin', () => new THREE.CylinderGeometry(0.085, 0.085, 0.025, 16).rotateX(PI / 2)), M.get('gold'));
+      coin.position.set(0, Y - 0.2, zFront + 0.06);
+      coin.rotation.x = -0.12;
+      g.add(coin);
+      break;
+    }
     default: break;
   }
   return g;
@@ -702,6 +810,7 @@ export function buildAvatar(cfg) {
     headG.add(b);
   }
   headG.add(buildHat(AVATAR.hats[c.hat], M));
+  hips.add(buildAcc(AVATAR.accs[c.acc], M));
 
   const ud = root.userData;
   ud.isAvatar = true;

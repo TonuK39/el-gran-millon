@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const qdir = path.join(root, 'data', 'q');
-const TARGET = { 1: 18, 2: 18, 3: 18, 4: 16, 5: 15 }; // 85 por tema
+const TARGET = { 1: 30, 2: 30, 3: 30, 4: 26, 5: 24 }; // 140 por tema
+// img.json (preguntas con imagen) lleva un 7.º campo: { "e": "emojis" } o { "svg": "<svg …>" }.
+const IMG_MIN_PER_LEVEL = 15;
 const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ ]/g, '').replace(/\s+/g, ' ').trim();
 
 const args = process.argv.slice(2);
@@ -38,10 +40,18 @@ for (const f of targets) {
   if (!Array.isArray(data.q)) { err(f, 'falta el arreglo "q"'); continue; }
   const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   const seen = new Set();
+  const isImg = data.id === 'img';
   data.q.forEach((q, i) => {
     const where = `#${i} (${String(q[1] || '').slice(0, 50)})`;
-    if (!Array.isArray(q) || q.length !== 6) return err(f, `${where} debe ser [dificultad, pregunta, correcta, inc1, inc2, inc3]`);
-    const [d, text, ...opts] = q;
+    if (!Array.isArray(q) || q.length !== (isImg ? 7 : 6)) return err(f, `${where} debe ser [dificultad, pregunta, correcta, inc1, inc2, inc3${isImg ? ', imagen' : ''}]`);
+    const [d, text] = q;
+    const opts = q.slice(2, 6);
+    if (isImg) {
+      const im = q[6];
+      const okE = im && typeof im.e === 'string' && im.e.trim().length > 0 && im.e.length <= 40;
+      const okS = im && typeof im.svg === 'string' && /^<svg[\s>]/.test(im.svg) && /<\/svg>\s*$/.test(im.svg) && im.svg.length <= 6000 && !/<script|\son\w+=|href=|<image|<foreignObject/i.test(im.svg);
+      if (!okE && !okS) err(f, `${where} imagen inválida: usa {"e": "emojis"} o {"svg": "<svg …></svg>"} (sin scripts, enlaces ni imágenes externas, máx. 6000 caracteres)`);
+    }
     if (![1, 2, 3, 4, 5].includes(d)) err(f, `${where} dificultad inválida: ${d}`); else counts[d]++;
     if (typeof text !== 'string' || !text.trim()) return err(f, `${where} pregunta vacía`);
     if (!text.includes('¿') || !text.trim().endsWith('?')) err(f, `${where} la pregunta debe llevar ¿ y terminar en ?`);
@@ -62,9 +72,14 @@ for (const f of targets) {
     if (g.some(x => !x.startsWith(data.id + '#'))) err(f, `${where} duplicada en otro tema: ${g.join(', ')}`);
   });
   const total = data.q.length;
-  const okCounts = Object.entries(TARGET).every(([d, n]) => counts[d] === n);
-  console.log(`  ${total} preguntas · por dificultad 1-5: ${[1, 2, 3, 4, 5].map(d => counts[d]).join('/')} (meta ${Object.values(TARGET).join('/')})`);
-  if (!okCounts) err(f, 'el reparto por dificultad no coincide con la meta');
+  if (isImg) {
+    console.log(`  ${total} preguntas con imagen · por dificultad 1-5: ${[1, 2, 3, 4, 5].map(d => counts[d]).join('/')} (mínimo ${IMG_MIN_PER_LEVEL} por nivel)`);
+    if ([1, 2, 3, 4, 5].some(d => counts[d] < IMG_MIN_PER_LEVEL)) err(f, `cada nivel necesita al menos ${IMG_MIN_PER_LEVEL} preguntas con imagen`);
+  } else {
+    const okCounts = Object.entries(TARGET).every(([d, n]) => counts[d] === n);
+    console.log(`  ${total} preguntas · por dificultad 1-5: ${[1, 2, 3, 4, 5].map(d => counts[d]).join('/')} (meta ${Object.values(TARGET).join('/')})`);
+    if (!okCounts) err(f, 'el reparto por dificultad no coincide con la meta');
+  }
 }
 
 console.log(errors ? `\n${errors} problema(s).` : '\nTodo correcto ✓');

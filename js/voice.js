@@ -32,7 +32,8 @@ export class Voice {
   get listenOnly() { return this.on && !this.track; }
 
   // Entrar al chat de voz. Si no hay permiso de micrófono, entra solo a escuchar.
-  async join({ fake = false } = {}) {
+  // listen: true entra sin pedir micrófono (espectadores: escuchan pero no hablan).
+  async join({ fake = false, listen = false } = {}) {
     if (this.on) return { listenOnly: !this.track };
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -40,7 +41,7 @@ export class Voice {
       if (this.ctx) await this.ctx.resume().catch(() => {});
     } catch { this.ctx = null; }
     let error = null;
-    try {
+    if (listen) { this.stream = null; this.track = null; } else try {
       this.stream = fake && this.ctx ? this.fakeStream() : await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
         video: false,
